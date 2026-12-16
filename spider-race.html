@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Spider Race 3D Simulator</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;color:#fff}
+canvas{display:block}
+.p{position:fixed;background:#10204fe6;border-left:4px solid #e0142f;padding:10px 14px;font-size:13px;line-height:1.7}
+#hud{left:12px;top:12px;min-width:210px}#t{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+#help{right:12px;top:12px}#msg{left:50%;bottom:20px;transform:translateX(-50%);white-space:nowrap}
+</style></head><body>
+<div class="p" id="hud"><div id="t">0.00 s</div><div id="info"></div></div>
+<div class="p" id="help">W S: drive &nbsp; A D: turn<br>Shift: slow precision<br>C: camera &nbsp; wheel: zoom<br>R: restart at checkpoint (+20 s)<br>K: skip sector (+40 s)<br>L: labels &nbsp; N: new run</div>
+<div class="p" id="msg">Loading physics...</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+import RAPIER from 'https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js';
+await RAPIER.init();
+const T=THREE,M=.01,RED=0xe0142f,BLUE=0x1746a2,SAND=0xe6c27a,DARK=0x22252e,WHITE=0xffffff;
+const world=new RAPIER.World({x:0,y:-9.81,z:0});world.timestep=1/240;
+const R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(innerWidth,innerHeight);R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;document.body.appendChild(R.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0xbfc9dc);scene.fog=new T.Fog(0xbfc9dc,8,20);
+const cam=new T.PerspectiveCamera(60,innerWidth/innerHeight,.02,60);
+scene.add(new T.HemisphereLight(0xffffff,0x66708a,.7));
+const sun=new T.DirectionalLight(0xffffff,.6);sun.position.set(4,7,2);sun.target.position.set(1.5,0,2.8);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.0004;
+Object.assign(sun.shadow.camera,{left:-4.5,right:4.5,top:4.5,bottom:-4.5});scene.add(sun,sun.target);
+const mats={},mat=c=>mats[c]||(mats[c]=new T.MeshStandardMaterial({color:c,roughness:.75,side:T.DoubleSide}));
+function mesh(geo,c,parent=scene){const m=new T.Mesh(geo,typeof c=='number'?mat(c):c);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
+
+// Ground
+const floor=mesh(new T.PlaneGeometry(30,30),0xe9ecf3);floor.rotation.x=-Math.PI/2;floor.position.y=-.002;floor.castShadow=false;
+world.createCollider(RAPIER.ColliderDesc.cuboid(15,.5,15).setTranslation(0,-.5,0).setFriction(1));
+
+// Track path: turtle segments in cm, heading 0 = +x, positive = clockwise from above
+let px=0,pz=0,ph=0;const rad=d=>d*Math.PI/180;
+function seg(len,h){if(h!==undefined)ph=rad(h);const s={x:px,z:pz,h:ph,len,r:0};[px,pz]=pt(s,len,0);return s}
+function arc(r){const s={x:px,z:pz,h:ph,len:Math.PI*r,r};[px,pz]=pt(s,s.len,0);ph+=Math.PI;return s}
+const head=(s,d)=>s.r?s.h+d/s.r:s.h;
+function pt(s,d,l){const h=head(s,d),rx=-Math.sin(h),rz=Math.cos(h);
+ if(!s.r)return[s.x+Math.cos(h)*d+rx*l,s.z+Math.sin(h)*d+rz*l];
+ return[s.x-Math.sin(s.h)*s.r+rx*(l-s.r),s.z+Math.cos(s.h)*s.r+rz*(l-s.r)]}
+
+// Flat painted strip
+function paint(s,a,b,l,w,c,y){const n=s.r?40:1,v=[];for(let i=0;i<n;i++){const d=a+(b-a)*i/n,e=a+(b-a)*(i+1)/n;
+ const q=[pt(s,d,l-w/2),pt(s,d,l+w/2),pt(s,e,l+w/2),pt(s,e,l-w/2)];for(const k of[0,1,2,0,2,3])v.push(q[k][0]*M,y*M,q[k][1]*M)}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.computeVertexNormals();mesh(g,c).castShadow=false}
+function lane(s,c=BLUE){paint(s,0,s.len,0,46,c,.1);for(const l of[-22,22])paint(s,0,s.len,l,2,RED,.25)}
+
+// Solid 8-corner slab, used for bumps, ramps and decks
+const FACES=[0,1,2,0,2,3,4,6,5,4,7,6,0,4,5,0,5,1,3,2,6,3,6,7,0,3,7,0,7,4,1,5,6,1,6,2];
+function hull(p,c,solid=true){if(c!==null){const v=[];for(const i of FACES)v.push(...p[i]);const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.computeVertexNormals();mesh(g,c)}
+ if(solid)world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(p.flat())).setFriction(1))}
+// profile: [[distance, height, lateral offset]]; base fixes the underside, else it reaches the floor
+function prof(s,list,l,w,c=RED,thick,solid=true){for(let i=1;i<list.length;i++){const p=[];for(const[d,y,o=0]of[list[i-1],list[i]]){const lo=thick?Math.max(0,y-thick):0,top=Math.max(y,.15);
+ for(const[side,yy]of[[-1,lo],[1,lo],[1,top],[-1,top]]){const[x,z]=pt(s,d,l+o+side*w/2);p.push([x*M,yy*M,z*M])}}hull(p,c,solid)}}
+function box(s,d,l,len,h,w,y,c,solid=true){const[x,z]=pt(s,d,l),a=head(s,d);const m=mesh(new T.BoxGeometry(len*M,h*M,w*M),c);m.position.set(x*M,y*M,z*M);m.rotation.y=-a;
+ if(solid)world.createCollider(RAPIER.ColliderDesc.cuboid(len*M/2,h*M/2,w*M/2).setTranslation(x*M,y*M,z*M).setRotation(m.quaternion));return m}
+const labels=new T.Group();scene.add(labels);
+function label(text,x,z,y=28){const c=document.createElement('canvas');c.width=512;c.height=64;const g=c.getContext('2d');g.fillStyle='#10204f';g.fillRect(0,0,512,64);g.fillStyle='#fff';g.font='600 30px Segoe UI,sans-serif';g.textAlign='center';g.fillText(text,256,43);
+ const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c)}));sp.scale.set(.56,.07,1);sp.position.set(x*M,y*M,z*M);labels.add(sp)}
+const tag=(s,d,t,y)=>label(t,...pt(s,d,-34),y);
+function web(s,d){const[x,z]=pt(s,d,0),v=[],P=(r,k)=>[x*M+Math.cos(k*Math.PI/4)*r*M,.004,z*M+Math.sin(k*Math.PI/4)*r*M];
+ for(let k=0;k<8;k++){v.push(...P(0,k),...P(18,k));for(const r of[6,11,16])v.push(...P(r,k),...P(r,k+1))}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));scene.add(new T.LineSegments(g,new T.LineBasicMaterial({color:WHITE})))}
+
+// S1 bump run: 486
+const a=seg(360,0),u=arc(40);lane(a);lane(u);web(a,35);web(a,85);web(a,300);
+// drawn 5 cm wide; the collider has a longer lead-in so ray wheels can roll over it
+const bump=(s,d)=>{prof(s,[[d-2.5,0],[d-1,3.5],[d+1,3.5],[d+2.5,0]],0,44,RED,0,false);prof(s,[[d-7,0],[d-1,3],[d+1,3],[d+7,0]],0,44,null)};
+[135,165,195,225].forEach(d=>bump(a,d));[30,63,96].forEach(d=>bump(u,d));
+tag(a,180,'4 bumps  H3.5 x 5');tag(u,63,'U-turn R40, 3 bumps');
+// S2 spider's lair: 580
+const b=seg(120),mz=seg(120),b2=seg(40),c1=seg(140,146),c2=seg(80,32),c3=seg(80,146);[b,mz,b2,c1,c2,c3].forEach(s=>lane(s));web(b2,20);
+[15,45,75,105].forEach((d,i)=>box(mz,d,i%2?11.5:-11.5,1.5,10,23,5,DARK));
+for(const s of[c1,c2,c3])paint(s,s.len*.3,s.len*.7,0,2.5,WHITE,.3);
+tag(mz,60,'Maze 4 walls 23 x H10, 30 apart');tag(c1,70,'Fang chicane 140 / 80 / 80');
+// S3 web bridge: 380
+const d0=seg(40,0),br=seg(160),n=seg(80,270),e=seg(40,0),hp=seg(60);[d0,br,n,e,hp].forEach(s=>lane(s));
+prof(br,[[0,0],[20,10]],0,46);prof(br,[[140,10],[160,0]],0,46);
+for(const l of[-14.5,14.5])prof(br,[[20,10],[140,10]],l,17,RED,1.5);
+for(const[p,q]of[[20,39],[51,64],[76,89],[101,140]])prof(br,[[p,10],[q,10]],0,12,RED,1.5);
+paint(n,18,62,0,2,WHITE,.3);prof(hp,[0,10,20,30,40,50,60].map(d=>[d,10*Math.sin(Math.PI*d/60)]),0,46);
+tag(br,80,'Ball bridge 160 x H10, 3 holes 12x12');tag(hp,30,'Arched hump 60 x H10');
+// S4 desert loop: 326
+const ds=arc(104);lane(ds,SAND);paint(ds,ds.len/3,ds.len*2/3,0,42,BLUE,.2);
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+for(let i=0;i<34;i++){const d=ds.len*(.36+.28*rnd()),l=rnd()*34-17,h=i%11?1.5+rnd()*2:6,w=3+rnd()*3;
+ // drawn as a rock; the collider slopes more gently so ray wheels can climb it
+ const rock=(k,t)=>{const q=[];for(const e of[-1,1])for(const[side,y]of[[-1,0],[1,0],[.5,h*t],[-.5,h*t]]){const[x,z]=pt(ds,d+e*w*(y?.25:k),l+side*w*(y?.5:k));q.push([x*M,y*M,z*M])}return q};
+ hull(rock(.5,1),DARK,false);hull(rock(1.3,.7),null)}
+for(let i=0;i<500;i++){const d=rnd()*ds.len;if(d>ds.len/3&&d<ds.len*2/3)continue;box(ds,d,rnd()*40-20,.8,.5,.8,.3,0xc59a50,false)}
+tag(ds,ds.len/2,'Sand U-turn 326, R104, rocks to H6');
+// S5 zig-zag bridge: 280
+const f=seg(60),zz=seg(180),g2=seg(40);[f,zz,g2].forEach(s=>lane(s));web(f,30);web(g2,20);
+for(const side of[-1,1]){const l=side*11.5,p=[[20,10,0]];for(let i=1;i<=7;i++)p.push([20+i*20,10,i==7?0:(i%2?3:-3)]);
+ prof(zz,[[0,0],[20,10]],l,15);prof(zz,p,l,15,RED,1.5);prof(zz,[[160,10],[180,0]],l,15)}
+tag(zz,90,'Zig-zag 180 x H10, decks 15, gap 8');
+// S6 tunnel and see-saw: 320
+const roof=new T.MeshStandardMaterial({color:RED,transparent:true,opacity:.4,side:T.DoubleSide,depthWrite:false});
+function tunnel(p,q){lane(p);lane(q);const wall=(s,x,y,l)=>box(s,(x+y)/2,l,y-x,40,1.5,20,roof);
+ for(const l of[-24,24]){const inner=l*Math.sin(q.h-p.h)>0;wall(p,0,p.len-(inner?23:-23),l);wall(q,inner?23:-23,q.len,l)}
+ box(p,(p.len-23)/2,0,p.len-23,1,48,40.5,roof);box(q,(q.len+23)/2,0,q.len-23,1,48,40.5,roof);box(p,p.len,0,46,1,48,40.5,roof);
+ box(p,p.len+23.5,0,1.5,40,46,20,roof);box(q,-23.5,0,1.5,40,46,20,roof);tag(p,p.len,'L tunnel, clearance H40',52)}
+const s6=seg(20,90),t1=seg(60),t2=seg(60,0);lane(s6);tunnel(t1,t2);
+const g3=seg(40),sw=seg(100),g4=seg(40);[g3,sw,g4].forEach(s=>lane(s));web(g3,20);web(g4,20);
+const[sx,sz]=pt(sw,50,0);box(sw,50,0,4,7.6,44,3.8,DARK);
+const tilt={x:0,y:0,z:Math.sin(rad(5)),w:Math.cos(rad(5))};
+const saw=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(sx*M,.095,sz*M).setRotation(tilt).setCanSleep(false));
+const pivot=world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(sx*M,.095,sz*M));
+world.createImpulseJoint(RAPIER.JointData.revolute({x:0,y:0,z:0},{x:.008,y:0,z:0},{x:0,y:0,z:1}),pivot,saw,true);
+const sawCol=world.createCollider(RAPIER.ColliderDesc.cuboid(.5,.005,.22).setMass(.6).setFriction(1),saw);
+const sawMesh=mesh(new T.BoxGeometry(1,.01,.44),RED);
+tag(sw,50,'See-saw 100, rests H19',34);
+// S7 final climb: 440
+const h1=seg(20),h2=seg(20,90),t3=seg(60),t4=seg(60,180);lane(h1);lane(h2);tunnel(t3,t4);
+const h3=seg(60),ud=seg(160),fin=seg(60,90);[h3,ud,fin].forEach(s=>lane(s));web(fin,30);
+prof(ud,[[0,0],[20,10],[60,10],[80,0]],0,46);prof(ud,[[80,0],[100,10],[140,10],[160,0]],0,46);
+tag(ud,80,'Up-down bridge 160 x H10');
+// Corner patches, start and finish
+for(const s of[c2,c3,d0,n,e,t1,t2,h2,t4,fin,c1])paint({x:s.x-23*Math.cos(s.h),z:s.z-23*Math.sin(s.h),h:s.h,r:0},0,46,0,44,BLUE,.05);
+for(const s of[[a,0],[fin,fin.len]])for(let i=0;i<8;i++)for(let j=0;j<2;j++)paint(s[0],s[1]-4+j*4,s[1]+j*4,-20+i*5.7,5.7,(i+j)%2?DARK:WHITE,.4);
+label('START',0,0);label('FINISH',px,pz);
+
+// Checkpoints: [last segment of the sector]
+const cps=[u,c3,hp,ds,g2,g4,fin].map((s,i)=>{const[x,z]=pt(s,s.len,0),h=[b,d0,ds,f,s6,h1,fin][i].h; // heading of the next sector
+ if(i<6){paint(s,s.len-1.5,s.len,0,46,WHITE,.5);label('CP'+(i+1),x,z,20)}return{x,z,h}});
+
+// Robot: 24 x 19.6 cm, 4WD, 1.8 kg
+const body=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setCcdEnabled(true).setAngularDamping(1));
+world.createCollider(RAPIER.ColliderDesc.cuboid(.105,.016,.055).setTranslation(0,.01,0).setMass(1.8).setFriction(.3),body);
+const car=world.createVehicleController(body),bot=new T.Group(),wheels=[];scene.add(bot);
+const part=(geo,c,x,y,z)=>{const m=mesh(geo,c,bot);m.position.set(x,y,z);return m};
+part(new T.BoxGeometry(.21,.024,.11),DARK,0,0,0);
+part(new T.SphereGeometry(1,40,20,0,Math.PI*2,0,Math.PI/2),new T.MeshStandardMaterial({color:RED,roughness:.25,metalness:.35}),-.012,.002,0).scale.set(.09,.05,.057);
+part(new T.SphereGeometry(.028,24,16),BLUE,.075,.018,0);
+for(const z of[-.014,.014])part(new T.SphereGeometry(.009,16,12),new T.MeshBasicMaterial({color:WHITE}),.098,.026,z);
+part(new T.CylinderGeometry(.0015,.0015,.08,8),DARK,-.07,.07,0);part(new T.SphereGeometry(.006,12,8),RED,-.07,.112,0);
+[[.08,-.085],[.08,.085],[-.08,-.085],[-.08,.085]].forEach(([x,z],i)=>{
+ car.addWheel({x,y:0,z},{x:0,y:-1,z:0},{x:0,y:0,z:1},.028,.04);
+ car.setWheelSuspensionStiffness(i,260);car.setWheelSuspensionCompression(i,9);car.setWheelSuspensionRelaxation(i,11);
+ car.setWheelMaxSuspensionTravel(i,.022);car.setWheelMaxSuspensionForce(i,60);car.setWheelFrictionSlip(i,2.5);
+ const w=new T.Group();bot.add(w);mesh(new T.CylinderGeometry(.04,.04,.026,28),0x15161a,w).rotation.x=Math.PI/2;
+ mesh(new T.CylinderGeometry(.022,.022,.028,8),0xd5d8e0,w).rotation.x=Math.PI/2;wheels.push(w)});
+
+// Race state
+let time,pen,next,tries,skipped,running,done,spin=0,view=0,zoom=1;const keys={};
+const say=t=>document.getElementById('msg').textContent=t;
+function place(){const c=next?cps[next-1]:{x:0,z:0,h:0};
+ body.setTranslation({x:(c.x+13*Math.cos(c.h))*M,y:.09,z:(c.z+13*Math.sin(c.h))*M},true);
+ body.setRotation({x:0,y:Math.sin(-c.h/2),z:0,w:Math.cos(-c.h/2)},true);body.setLinvel({x:0,y:0,z:0},true);body.setAngvel({x:0,y:0,z:0},true);
+ saw.setRotation(tilt,true);saw.setAngvel({x:0,y:0,z:0},true)}
+function reset(){time=pen=next=tries=skipped=0;running=done=false;place();say('Press W to start the clock')}
+function skip(){if(done)return;pen+=40;skipped++;next++;tries=0;running=true;if(next>=7)return finish();place();say('Sector skipped: +40 s')}
+function finish(){done=true;running=false;say(`Finished: ${7-skipped}/7 sectors, adjusted ${(time+pen).toFixed(2)} s. Press N for a new run.`)}
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.repeat)return;
+ if(e.code=='KeyC')view=(view+1)%3;if(e.code=='KeyL')labels.visible=!labels.visible;if(e.code=='KeyN')reset();if(e.code=='KeyK')skip();
+ if(e.code=='KeyR'&&!done){if(++tries>=3)skip();else{pen+=20;running=true;place();say(`Restart ${tries} of 2 in this sector: +20 s`)}}});
+addEventListener('keyup',e=>keys[e.code]=false);addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+addEventListener('wheel',e=>zoom=Math.min(3,Math.max(.4,zoom*(e.deltaY>0?1.1:.9))));
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+
+function step(dt){
+ const p=body.translation(),q=new T.Quaternion().copy(body.rotation()),fwd=new T.Vector3(1,0,0).applyQuaternion(q),v=body.linvel();
+ const go=done?0:(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),turn=done?0:(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
+ if(go||turn)running=running||!done;
+ const loose=next==3,top=(keys.ShiftLeft?.3:.8)*(loose?.7:1),err=go*top-(v.x*fwd.x+v.y*fwd.y+v.z*fwd.z);
+ const force=Math.max(-5,Math.min(5,err*18));let grounded=0;
+ for(let i=0;i<4;i++){car.setWheelEngineForce(i,force);car.setWheelBrake(i,go||turn?0:.02);car.setWheelFrictionSlip(i,loose?1.3:2.5)}
+ car.updateVehicle(dt);
+ for(let i=0;i<4;i++){if(!car.wheelIsInContact(i))continue;grounded++;const o=car.wheelGroundObject(i);
+  if(o&&o.handle==sawCol.handle)saw.applyImpulseAtPoint({x:0,y:-4.4*dt,z:0},car.wheelContactPoint(i),true)}
+ if(grounded>1){const w=body.angvel();body.setAngvel({x:w.x,y:turn*(keys.ShiftLeft?1.4:3),z:w.z},true)}
+ world.step();
+ if(running)time+=dt;
+ const c=cps[next];
+ if(!done&&c&&Math.hypot(p.x/M-c.x,p.z/M-c.z)<26&&p.y<.3){next++;tries=0;if(next==7)finish();else say('Checkpoint '+next+' cleared')}
+ if(p.y<-1)place();
+ if(new T.Vector3(0,1,0).applyQuaternion(q).y<.2)say('Robot flipped. Press R to restart.');
+}
+reset();
+let last=performance.now(),acc=0;const want=new T.Vector3(),look=new T.Vector3();
+(function frame(now=last){requestAnimationFrame(frame);
+ acc+=Math.min(.05,(now-last)/1000);last=now;while(acc>=1/240){step(1/240);acc-=1/240}
+ bot.position.copy(body.translation());bot.quaternion.copy(body.rotation());
+ sawMesh.position.copy(saw.translation());sawMesh.quaternion.copy(saw.rotation());
+ spin-=new T.Vector3(1,0,0).applyQuaternion(bot.quaternion).dot(body.linvel())*.4;
+ wheels.forEach((w,i)=>{const c=car.wheelChassisConnectionPointCs(i);w.position.set(c.x,c.y-(car.wheelSuspensionLength(i)??.028),c.z);w.rotation.z=spin});
+ const f=new T.Vector3(1,0,0).applyQuaternion(bot.quaternion);f.y=0;f.normalize();
+ if(view==0){want.copy(bot.position).addScaledVector(f,-.55*zoom);want.y+=.42*zoom;cam.position.lerp(want,.12);look.copy(bot.position).addScaledVector(f,.2)}
+ else if(view==1){cam.position.copy(bot.position).addScaledVector(f,.08);cam.position.y+=.09;look.copy(cam.position).add(f);look.y-=.18}
+ else{cam.position.set(1.7,5.6*zoom,3.11);look.set(1.7,0,3)}
+ cam.lookAt(look);
+ document.getElementById('t').textContent=(time+pen).toFixed(2)+' s';
+ document.getElementById('info').textContent=`Sector ${Math.min(next+1,7)} of 7 | penalties +${pen} s | skipped ${skipped}`;
+ R.render(scene,cam);
+})();
+</script></body></html>
