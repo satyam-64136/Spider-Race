@@ -41,7 +41,7 @@ dialog{background:#202520;color:var(--ink);border:1px solid #687065;border-radiu
  <label>Stall torque per motor (N·m)<input data-setting="torque" type="number" min=".005" max="2" step="any" value=".092"></label>
  <small>Use gearbox output specs at your motor supply voltage.</small></fieldset><p>W / S drive · A / D steer<br>Shift for precision. Scroll to zoom.</p><button data-c="KeyL">Course labels · L</button><button data-c="KeyR">Recover +20 s</button><button data-c="KeyK">Skip +40 s</button><button data-c="KeyN">New run · N</button></div></details></aside>
 <dialog id="garage" aria-labelledby="garageTitle"><div class="topline"><h2 id="garageTitle">Build workbench</h2><button id="closeGarage" aria-label="Close workbench">Close</button></div>
-<div class="choices"><label>Chassis<select id="frameChoice"></select></label><label>Motor family<select id="familyChoice"></select></label><label>Output speed at 6 V<select id="variantChoice"></select></label></div>
+<div class="choices"><label>Chassis<select id="frameChoice"></select></label><label>Motor family<select id="familyChoice"></select></label><label>Gear ratio / speed<select id="variantChoice"></select></label><label>Supply voltage<select id="voltChoice"><option value="6">6 V</option><option value="7.4">7.4 V (2S)</option><option value="11.1">11.1 V (3S)</option><option value="12">12 V</option></select></label><label>Wheel type<select id="wheelChoice"><option value="road">65 mm smooth</option><option value="lug" selected>85 mm lugged</option><option value="big">100 mm soft off-road</option></select></label><label>Driven wheels<select id="layoutChoice"><option value="4">4WD</option><option value="2">2WD rear</option></select></label><label>Round<select id="roundChoice"><option value="0">Practice, no limit</option><option value="180">Qualifying, 3 min</option><option value="240">Final, 4 min</option></select></label></div>
 <p id="benchSpecs"></p><a id="benchSource" target="_blank" rel="noopener noreferrer">Motor specifications ↗</a>
 <p class="spec">Mass is estimated for four motors and the assembled prototype. Enter your weighed mass under Measured overrides. Stall torque is the zero-speed endpoint of the drive model.</p>
 <p><button id="applyBuild">Fit build &amp; restart</button></p><h2>Recent trials</h2><ol id="trialRows"></ol></dialog>
@@ -148,8 +148,9 @@ function hull(p,c,solid=true){let visual;if(c!==null){const v=[];for(const i of 
 // profile: [[distance, height, lateral offset]]; base fixes the underside, else it reaches the floor
 function prof(s,list,l,w,c=RED,thick,solid=true){for(let i=1;i<list.length;i++){const p=[];for(const[d,y,o=0]of[list[i-1],list[i]]){const lo=thick?Math.max(0,y-thick):0,top=Math.max(y,.15);
  for(const[side,yy]of[[-1,lo],[1,lo],[1,top],[-1,top]]){const[x,z]=pt(s,d,l+o+side*w/2);p.push([x*M,yy*M,z*M])}}hull(p,c,solid)}}
+const walls=[];
 function box(s,d,l,len,h,w,y,c,solid=true){const[x,z]=pt(s,d,l),a=head(s,d);const m=mesh(new T.BoxGeometry(len*M,h*M,w*M),c);m.position.set(x*M,y*M,z*M);m.rotation.y=-a;
- if(solid)world.createCollider(RAPIER.ColliderDesc.cuboid(len*M/2,h*M/2,w*M/2).setTranslation(x*M,y*M,z*M).setRotation(m.quaternion));return m}
+ if(solid){const col=world.createCollider(RAPIER.ColliderDesc.cuboid(len*M/2,h*M/2,w*M/2).setTranslation(x*M,y*M,z*M).setRotation(m.quaternion));if(h>=10)walls.push(col)}return m}
 const labels=new T.Group();scene.add(labels);labels.visible=false;
 function label(text,x,z,y=28){const c=document.createElement('canvas');c.width=512;c.height=64;const g=c.getContext('2d');g.fillStyle='#343b36';g.fillRect(0,0,512,64);g.fillStyle='#fff';g.font='600 30px Segoe UI,sans-serif';g.textAlign='center';g.fillText(text,256,43);
  const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c)}));sp.scale.set(.56,.07,1);sp.position.set(x*M,y*M,z*M);labels.add(sp)}
@@ -162,11 +163,11 @@ function web(s,d){const[x,z]=pt(s,d,0),v=[],P=(r,k)=>[x*M+Math.cos(k*Math.PI/4)*
 const a=seg(360,0),u=arc(40);lane(a);lane(u);web(a,44);web(a,94);web(a,300);
 // Build the visible bump and its collider from the same measured profile.
 const bump=(s,d)=>{prof(s,[[d-2.5,0],[d-1,3.5],[d+1,3.5],[d+2.5,0]],0,46,RED)};
-[135,165,195,225].forEach(d=>bump(a,d));[1,2,3].forEach(k=>bump(u,k*Math.PI*40/6));
+[122,155,189,222].forEach(d=>bump(a,d));[1,2,3].forEach(k=>bump(u,k*Math.PI*40/6));
 tag(a,180,'4 bumps  H3.5 x 5');tag(u,63,'U-turn R40, 3 bumps');
 // S2 spider's lair: 580
 const b=seg(120),mz=seg(120),b2=seg(40),c1=seg(140,150),c2=seg(80,30),c3=seg(80,150);[b,mz,b2,c1,c2,c3].forEach(s=>lane(s));web(b2,20);
-[15,45,75,105].forEach((d,i)=>box(mz,d,i%2?11.5:-11.5,10,10,23,5,DARK));
+[15,45,75,105].forEach((d,i)=>box(mz,d,i%2?11.5:-11.5,2,10,23,5,DARK));
 for(const s of[c1,c2,c3])paint(s,s.len*.3,s.len*.7,0,2.5,WHITE,.3);
 tag(mz,60,'Maze 4 walls 23 x H10, 30 apart');tag(c1,70,'Fang chicane 140 / 80 / 80');
 // S3 web bridge: 380
@@ -288,7 +289,8 @@ const motorFamilies={
  mp:{name:'N20 · Pololu MP',size:'N20',amps:.67,idle:.07},
  hp:{name:'N20 · Pololu HP',size:'N20',amps:1.6,idle:.10},
  n600:{name:'N20 · Canada Robotix',size:'N20',amps:.607,idle:.050},
- d25:{name:'25D · Pololu LP',size:'25D',amps:2,idle:.10}
+ d25:{name:'25D · Pololu LP',size:'25D',amps:2,idle:.10},
+ d37:{name:'37D · Pololu 12 V',size:'37D',amps:5.5,idle:.2}
 };
 function pololu(id,family,rpm,kgcm,ratio,grams=9.5,length=25){
  return {id:String(id),family,rpm,torque:kgcm*.0980665,ratio,grams,length,volts:6,source:'https://www.pololu.com/product/'+id+'/specs'};
@@ -298,12 +300,15 @@ const variants=[
  pololu(2365,'mp',420,.54,50),pololu(2364,'mp',720,.33,30),
  pololu(998,'hp',590,.86,50),pololu(1093,'hp',1000,.57,30),
  {id:'2839',family:'n600',rpm:600,torque:.0243,ratio:null,grams:9.5,length:25,volts:6,source:'https://www.canadarobotix.com/products/2839'},
- pololu(1584,'d25',180,3.9,34,88,52),pololu(1583,'d25',290,2.5,20.4,85,50),pololu(1582,'d25',630,1.3,9.7,82,48)
+ pololu(1584,'d25',180,3.9,34,88,52),pololu(1583,'d25',290,2.5,20.4,85,50),pololu(1582,'d25',630,1.3,9.7,82,48),
+ ...[[4751,530,8.5,19],[4752,330,14,30],[4753,200,21,50]].map(([id,rpm,kg,ratio])=>({...pololu(id,'d37',rpm,kg,ratio,190,54),volts:12}))
 ];
 let frame=frames.birch,motor=variants.find(v=>v.id==='2367');
 const motorSetup={mass:1.2,rpm:motor.rpm,torque:motor.torque};
-function buildMass(frame,motor){return frame.mass+4*(motor.grams-9.5)/1000}
-const tireRadius=.0425,trackRadius=.034,pitchCircle=trackRadius-.0025;
+const wheelTypes={road:{r:.0325,grip:.8,sand:.45,corner:.7,g:-15},lug:{r:.0425,grip:.92,sand:.59,corner:.75,g:0},big:{r:.05,grip:1,sand:.7,corner:.72,g:30}};
+let volts=6,layout=4,wheelKind='lug';
+function buildMass(frame,motor,n=layout,w=wheelKind){return frame.mass+(n*(motor.grams-9.5)-(4-n)*9.5+4*wheelTypes[w].g)/1000}
+let tireRadius=.0425;const trackRadius=.034,pitchCircle=trackRadius-.0025;
 let body,bot,chassis,shell,wheels,trackGroup,gear,animateTracks,setRobotMass;
 let ignoreContacts=1,loadedUnits=0,lastSupport=0;
 const driveOptions={
@@ -398,12 +403,12 @@ function cable(points,c,r=.0012,parent=bot){
 const switchX=coverXs[0]+.012;
 part(cube(.012,.006,.008),black,switchX,topY+.005,-.020,shell);
 part(cube(.006,.004,.006),hardware(0xa24832,.1,.53),switchX,topY+.009,-.020,shell);
-const can25=motorFamilies[motor.family].size==='25D',motorLength=motor.length/1000;
+const can25=motorFamilies[motor.family].size!=='N20',canScale=motorFamilies[motor.family].size==='37D'?1.45:1,motorLength=motor.length/1000;
 for(const side of [-1,1]){
  cable([[frame.battX+.022,frame.battY+.008,side*.016],[0,.025,side*.029],[.034,.027,side*.029],[boardX,.019,side*.012]],side>0?0x894136:0x222524);
  for(const x of [-axleX,axleX]){
   const faceZ=frame.halfTrack-.016,y=frame.axleY;
-  const shaftPart=(r,len,z,mat)=>{const m=part(new T.CylinderGeometry(r,r,len,32),mat,x,y,side*z);m.rotation.x=Math.PI/2;return m};
+  const shaftPart=(r,len,z,mat)=>{const m=part(new T.CylinderGeometry(r*canScale,r*canScale,len,32),mat,x,y,side*z);m.rotation.x=Math.PI/2;return m};
   if(can25){
    shaftPart(.0124,motorLength-.017,faceZ-(motorLength+.017)/2,alloy);
    shaftPart(.0125,.017,faceZ-.0085,darkSteel);shaftPart(.007,.003,faceZ+.001,alloy);
@@ -430,6 +435,7 @@ function disc(parent,radius,width,color,z=0,count=32){
 for(const x of [axleX,-axleX])for(const z of [-frame.halfTrack,frame.halfTrack]){
  const w=new T.Group();bot.add(w);wheels.push(w);
  const contour=[[.018,-.015],[.032,-.015],[.039,-.0125],[.041,-.009],[.041,.009],[.039,.0125],[.032,.015],[.018,.015],[.018,-.015]];
+ w.scale.set(tireRadius/.0425,tireRadius/.0425,1);
  const tire=mesh(new T.LatheGeometry(contour.map(v=>new T.Vector2(...v)),48),rubber,w);tire.rotation.x=Math.PI/2;
  // Stamped wheel centre: recessed open spokes, rim lip and a hex shaft nut.
  const out=Math.sign(z);
@@ -583,7 +589,7 @@ function driveGear(dt,q,precision){
  const units=gear[drive],up=new T.Vector3(0,1,0).applyQuaternion(q),axle=new T.Vector3(0,0,1).applyQuaternion(q);
  const radius=drive==='tracks'?pitchCircle:tireRadius;
  const freeSpeed=motorSetup.rpm*Math.PI/30*radius;
- const mu=sand?profile.sandGrip:.92,rollingResistance=sand?.085:drive==='tracks'?.033:.019;
+ const mu=sand?profile.sandGrip:profile.grip||.92,rollingResistance=sand?.085:drive==='tracks'?.033:.019;
  loadedUnits=0;load=0;rolling=0;
  for(const unit of units){
   const demand=T.MathUtils.clamp(throttle+steer*unit.side*profile.steering,-1,1)*(precision?.32:1);
@@ -600,7 +606,7 @@ function driveGear(dt,q,precision){
     const relative=velocityAt(body,hit.point).sub(velocityAt(hit.ground,hit.point));
     const speed=relative.dot(tangent),share=hit.impulse/normalImpulse;
     const torqueFraction=T.MathUtils.clamp(demand-speed/freeSpeed,-1,1);
-    const motorImpulse=torqueFraction*motorSetup.torque*profile.efficiency*unit.motors*dt/radius*share;
+    const motorImpulse=torqueFraction*motorSetup.torque*profile.efficiency*(drive==='tracks'||layout===4||unit.spinIndices[0]>=2?unit.motors:0)*dt/radius*share;
     const longitudinal=motorImpulse-hit.impulse*rollingResistance*Math.tanh(speed/.025);
     const limit=mu*hit.impulse;
     const forward=T.MathUtils.clamp(longitudinal,-limit,limit);
@@ -646,7 +652,7 @@ function sounds(){
  landing=0;
 }
 const say=t=>document.getElementById('msg').textContent=t;
-function place(){passageIndex=0;oldPassageDistance=null;previousTail=-Infinity;throttle=steer=rolling=load=contact=landing=0;ignoreContacts=1;loadedUnits=lastSupport=0;wheelSpin.fill(0);const c=next?cps[next-1]:{x:0,z:0,h:0};
+function place(){touched.clear();edge=0;passageIndex=0;oldPassageDistance=null;previousTail=-Infinity;throttle=steer=rolling=load=contact=landing=0;ignoreContacts=1;loadedUnits=lastSupport=0;wheelSpin.fill(0);const c=next?cps[next-1]:{x:0,z:0,h:0};
  const [x,z]=drill?pt(br,drill==='edge'?50-frame.ax*100:-18,drill==='edge'?frame.halfTrack*100:0):[c.x-13*Math.cos(c.h),c.z-13*Math.sin(c.h)];
  const h=drill?br.h:c.h;
  body.setTranslation({x:x*M,y:(drill==='edge'?.1:0)-frame.axleY+profile.radius+.001,z:z*M},true);
@@ -691,6 +697,17 @@ document.querySelectorAll('[data-key]').forEach(el=>{
 viewport.addEventListener('wheel',e=>zoom=Math.min(3,Math.max(.4,zoom*(e.deltaY>0?1.1:.9))));
 addEventListener('resize',()=>{cam.aspect=viewport.clientWidth/viewport.clientHeight;cam.updateProjectionMatrix();R.setSize(viewport.clientWidth,viewport.clientHeight)});
 
+// +5 s wall touch (once per wall per attempt), +5 s over tape, +10 s fully outside
+const centre=[];for(const{s}of lanes)for(let d=0;d<=s.len;d+=2)centre.push(pt(s,d,0));
+const touched=new Set();let edge=0,ticks=0;
+function judge(p){
+ if(++ticks%12)return;
+ for(const wall of walls)if(!touched.has(wall))world.contactPairsWith(wall,o=>{if(o.parent()&&o.parent().handle===body.handle)world.contactPair(wall,o,m=>{if(m.numContacts()&&!touched.has(wall)){touched.add(wall);pen+=5;say('Wall touch: +5 s')}})});
+ let near=1e9;for(const[x,z]of centre)near=Math.min(near,Math.hypot(p.x/M-x,p.z/M-z));
+ const half=(frame.halfTrack+.0155)*100,level=near-half>23?2:near+half>23?1:0;
+ if(level>edge){pen+=level===2?10:5;say(level===2?'Outside the lane: +10 s':'Over the boundary tape: +5 s')}
+ edge=level;
+}
 function step(dt){
  const p=body.translation(),q=new T.Quaternion().copy(body.rotation());
  const go=done?0:(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),turn=done?0:(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
@@ -703,7 +720,7 @@ function step(dt){
  sand=next===3&&Math.abs(Math.hypot(dx,dz)-ds.r)<27&&(angle<Math.PI/3||angle>2*Math.PI/3&&angle<=Math.PI);
  driveGear(dt,q,keys.ShiftLeft||keys.ShiftRight);
  world.step();
- if(running)time+=dt;
+ if(running){time+=dt;if(!drill){judge(p);const cap=+roundChoice.value;if(cap&&time>=cap){done=true;running=false;say('Time cap reached: DNF with '+(next-skipped)+' sectors. Press N.')}}}
  const c=cps[next];
  if(drill&&!done){
   const [x,z]=pt(br,drill==='edge'?67:34,drill==='edge'?frame.halfTrack*100:0);
@@ -721,12 +738,13 @@ function step(dt){
  if(new T.Vector3(0,1,0).applyQuaternion(q).y<.2)say('Robot flipped. Press R to restart.');
 }
 const garage=document.querySelector('#garage'),frameChoice=document.querySelector('#frameChoice'),familyChoice=document.querySelector('#familyChoice'),variantChoice=document.querySelector('#variantChoice');
+const voltChoice=document.querySelector('#voltChoice'),wheelChoice=document.querySelector('#wheelChoice'),layoutChoice=document.querySelector('#layoutChoice'),roundChoice=document.querySelector('#roundChoice');
 const trialKey='spider-race.trials.v1';
 let trials=[];
 try{const saved=JSON.parse(localStorage.getItem(trialKey));if(Array.isArray(saved))trials=saved.filter(t=>typeof t==='string').slice(0,12)}catch{}
 
 function recordTrial(label,seconds){
- trials.unshift(label+' · '+seconds.toFixed(2)+' s · '+frame.name+' · '+motorFamilies[motor.family].name+' #'+motor.id+' · '+motorSetup.rpm+' RPM / '+motorSetup.torque.toFixed(4)+' N·m · '+motorSetup.mass.toFixed(2)+' kg · '+drive+(changedDuringTrial?' · setup changed during run':''));
+ trials.unshift(label+' · '+seconds.toFixed(2)+' s · '+frame.name+' · '+motorFamilies[motor.family].name+' #'+motor.id+' · '+motorSetup.rpm+' RPM / '+motorSetup.torque.toFixed(4)+' N·m · '+motorSetup.mass.toFixed(2)+' kg · '+drive+' · '+volts+' V · '+layout+'WD · '+wheelKind+(changedDuringTrial?' · setup changed during run':''));
  trials.length=Math.min(trials.length,12);
  try{localStorage.setItem(trialKey,JSON.stringify(trials))}catch{}
 }
@@ -734,7 +752,7 @@ function options(select,items){
  select.replaceChildren(...items.map(([value,label])=>new Option(label,value)));
 }
 options(frameChoice,Object.entries(frames).map(([key,f])=>[key,f.name]));
-options(familyChoice,[['N20','N20 micro metal'],['25D','25D round gearmotor']]);
+options(familyChoice,[['N20','N20 micro metal'],['25D','25D round gearmotor'],['37D','37D heavy gearmotor']]);
 function updateVariants(){
  const list=variants.filter(m=>motorFamilies[m.family].size===familyChoice.value).sort((a,b)=>a.rpm-b.rpm);
  options(variantChoice,list.map(m=>[m.id,m.rpm+' RPM · '+(m.family==='n600'?'Robotix #2839':m.family.toUpperCase()+' '+m.ratio+':1')]));
@@ -742,13 +760,15 @@ function updateVariants(){
 }
 function describeSelection(){
  const f=frames[frameChoice.value],m=variants.find(v=>v.id===variantChoice.value),family=motorFamilies[m.family];
- const thrust=4*m.torque*profile.efficiency/(drive==='tracks'?pitchCircle:tireRadius);
- const gravity=buildMass(f,m)*9.81*Math.sin(Math.atan(.5));
- const margin=thrust/gravity;
+ const v=+voltChoice.value,k=v/m.volts,n=+layoutChoice.value,w=wheelTypes[wheelChoice.value],mass=buildMass(f,m,n,wheelChoice.value);
+ const len=Math.max(f.length,2*(f.ax+w.r))*100,wide=(f.halfTrack+.0155)*200;
+ const margin=n*m.torque*k*profile.efficiency/(drive==='tracks'?pitchCircle:w.r)/(mass*9.81*Math.sin(Math.atan(.5)));
  document.querySelector('#benchSpecs').textContent=[
-  'Wheelbase '+Math.round(f.ax*2000)+' mm · wheel centres '+Math.round(f.halfTrack*2000)+' mm apart · estimated '+buildMass(f,m).toFixed(2)+' kg.',
-  'Per motor at 6 V: '+m.rpm+' RPM unloaded · '+m.torque.toFixed(4)+' N·m stall · '+family.idle+' A unloaded / '+family.amps+' A stall.',
-  'Bridge start: '+margin.toFixed(2)+'× the uphill gravity force at zero speed, before grip limits and rolling losses.'
+  'Estimated '+mass.toFixed(2)+' kg, '+len.toFixed(1)+' x '+wide.toFixed(1)+' cm.',
+  'Per motor at '+v+' V: '+Math.round(m.rpm*k)+' RPM, '+(m.torque*k).toFixed(3)+' N·m stall, '+(family.amps*k).toFixed(1)+' A stall.',
+  'No-load top speed '+Math.round(m.rpm*k*Math.PI/30*w.r*100)+' cm/s. Climb margin '+margin.toFixed(2)+'x.',
+  len>25||wide>20||mass>3?'FAILS inspection (25 x 20 cm, 3 kg).':'Passes size and weight limits.',
+  k>1.25?'Warning: motor is run well above its rated voltage.':''
  ].join(' ');
  const source=document.querySelector('#benchSource');source.href=m.source;source.textContent=(m.family==='n600'?'Canada Robotix':'Pololu')+' #'+m.id+' · specifications ↗';
 }
@@ -765,12 +785,14 @@ document.querySelector('#garageButton').onclick=()=>{
  garage.showModal();
 };
 document.querySelector('#closeGarage').onclick=()=>garage.close();
-frameChoice.onchange=variantChoice.onchange=describeSelection;
+frameChoice.onchange=variantChoice.onchange=voltChoice.onchange=wheelChoice.onchange=layoutChoice.onchange=describeSelection;
 familyChoice.onchange=()=>{updateVariants();describeSelection()};
 document.querySelector('#applyBuild').onclick=()=>{
  const repeat=drill;
  frame=frames[frameChoice.value];motor=variants.find(v=>v.id===variantChoice.value);
- Object.assign(motorSetup,{mass:Math.round(buildMass(frame,motor)*1000)/1000,rpm:motor.rpm,torque:motor.torque});
+ volts=+voltChoice.value;layout=+layoutChoice.value;wheelKind=wheelChoice.value;const t=wheelTypes[wheelKind];tireRadius=t.r;
+ Object.assign(driveOptions.wheels,{radius:t.r,grip:t.grip,sandGrip:t.sand,cornerGrip:t.corner});
+ Object.assign(motorSetup,{mass:Math.round(buildMass(frame,motor)*1000)/1000,rpm:Math.round(motor.rpm*volts/motor.volts),torque:+(motor.torque*volts/motor.volts).toFixed(4)});
  installRobot();document.querySelector('#parts').hidden=true;syncBuild();garage.close();
  reset();if(repeat)startDrill(repeat);
 };

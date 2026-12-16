@@ -29,7 +29,9 @@ Touch devices have on-screen driving controls.
 
 ## Comparing builds
 
-Choose a **birch twin-deck**, **compact folded tray**, or **long twin-rail** chassis. Motor presets include N20 and 25D gearmotors. Each preset links to its published specifications and applies the selected motor’s no-load RPM and stall torque at 6 V.
+Choose a chassis, motor family (N20, 25D, 37D), gear ratio, supply voltage (6 to 12 V), wheel type, driven wheels and round time limit. Motor figures scale linearly with voltage. The workbench shows estimated size, mass, top speed and whether the build passes inspection limits.
+
+Races apply penalties for wall touches, crossing the boundary tape and leaving the lane.
 
 Under **Controls & practice**, choose **Bridge climb from rest** to compare motors or **Bridge hole recovery** to compare chassis and drivetrains. Change one variable between attempts, then open **Configure build → Recent trials** to compare times and setups.
 
