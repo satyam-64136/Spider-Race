@@ -25,19 +25,26 @@ details{margin-top:16px}summary{font-size:13px;color:var(--muted);padding:5px 0}
 #commands{max-height:65vh;overflow:auto}#commands fieldset{display:grid;gap:5px;padding:7px 0;border-bottom:1px solid var(--line)}#commands legend{color:var(--brass);font-size:13px}
 #commands label,#commands small{font-size:12px;color:var(--muted)}#commands input{display:block;width:100%;border:1px solid #61685e;border-radius:3px;background:#30352f;color:white;padding:4px;box-sizing:border-box}
 @media(max-width:720px){details[open] #commands{width:min(230px,90vw)}}
+#garageButton,#applyBuild{background:var(--brass);color:#25251f;border-color:transparent;font-weight:600}
+dialog{background:#202520;color:var(--ink);border:1px solid #687065;border-radius:9px;max-height:88vh;width:min(540px,94vw);padding:20px;box-shadow:0 12px 70px #0008}dialog::backdrop{background:#101612aa}dialog h2{font-size:19px;letter-spacing:0;text-transform:none;color:var(--ink);margin:0}dialog .topline{display:flex;justify-content:space-between;align-items:center}.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:17px 0}.choices label:first-child{grid-column:1/-1}.choices label{font-size:12px;color:#c2c9bb}.choices select{color:var(--ink);background:#30362f;border:1px solid #6c7367;border-radius:3px;font:inherit;width:100%;margin-top:4px;padding:8px}#benchSpecs{font-variant-numeric:tabular-nums;line-height:1.6;margin:8px 0}#benchSource{color:var(--brass)}#trialRows{max-height:130px;overflow:auto;padding-left:1.25rem;font-size:12px;color:#d2d5ce}#trialRows li{margin:4px 0}
 </style></head><body>
-<header><div><b>Spider Race</b><small>RC obstacle simulator</small></div><button data-c="KeyM" id="sound">Sound on</button></header>
+<header><div><b>Spider Race</b><small>RC obstacle simulator</small></div><div><button id="garageButton">Configure build</button> <button data-c="KeyM" id="sound">Sound on</button></div></header>
 <aside aria-label="Vehicle setup">
-<div class="block identity"><div class="kicker">Vehicle setup</div><h1>Workshop RC</h1><p class="spec">Four N20 gearmotors<br>6 V · 100:1 reference build</p></div>
+<div class="block identity"><div class="kicker">Vehicle setup</div><h1>Workshop RC</h1><p id="buildName" class="spec">Birch twin-deck · N20 MP 220 RPM</p></div>
 <div class="block"><h2>Drivetrain</h2><div class="selector" role="group" aria-label="Drivetrain"><button data-drive="wheels" aria-pressed="true">Wheels</button><button data-drive="tracks" aria-pressed="false">Tracks</button></div><p id="driveSpec" class="spec">85 mm tires · four-wheel drive</p></div>
 <div class="block"><h2>Inspection</h2><div class="toolrow"><button data-c="KeyC"><span id="cameraName">Bench view</span><span class="key">C</span></button><button data-c="KeyH"><span>Deck</span><span class="key">H</span></button></div></div>
 <details><summary>Controls &amp; practice</summary><div id="commands">
  <fieldset><legend>Practice starts</legend><button data-drill="edge">Bridge hole recovery</button><button data-drill="climb">Bridge climb from rest</button></fieldset>
- <fieldset><legend>Match your build</legend>
- <label>Total mass (kg)<input data-setting="mass" type="number" min=".1" max="10" step=".01" value="1.2"></label>
+ <fieldset><legend>Measured overrides</legend>
+ <label>Total mass (kg)<input data-setting="mass" type="number" min=".1" max="10" step="any" value="1.2"></label>
  <label>No-load output (rpm)<input data-setting="rpm" type="number" min="10" max="3000" value="220"></label>
- <label>Stall torque per motor (N·m)<input data-setting="torque" type="number" min=".005" max="2" step=".001" value=".092"></label>
+ <label>Stall torque per motor (N·m)<input data-setting="torque" type="number" min=".005" max="2" step="any" value=".092"></label>
  <small>Use gearbox output specs at your motor supply voltage.</small></fieldset><p>W / S drive · A / D steer<br>Shift for precision. Scroll to zoom.</p><button data-c="KeyL">Course labels · L</button><button data-c="KeyR">Recover +20 s</button><button data-c="KeyK">Skip +40 s</button><button data-c="KeyN">New run · N</button></div></details></aside>
+<dialog id="garage" aria-labelledby="garageTitle"><div class="topline"><h2 id="garageTitle">Build workbench</h2><button id="closeGarage" aria-label="Close workbench">Close</button></div>
+<div class="choices"><label>Chassis<select id="frameChoice"></select></label><label>Motor family<select id="familyChoice"></select></label><label>Output speed at 6 V<select id="variantChoice"></select></label></div>
+<p id="benchSpecs"></p><a id="benchSource" target="_blank" rel="noopener noreferrer">Motor specifications ↗</a>
+<p class="spec">Mass is estimated for four motors and the assembled prototype. Enter your weighed mass under Measured overrides. Stall torque is the zero-speed endpoint of the drive model.</p>
+<p><button id="applyBuild">Fit build &amp; restart</button></p><h2>Recent trials</h2><ol id="trialRows"></ol></dialog>
 <main id="viewport" aria-label="Race simulation">
 <div id="course"><div class="kicker" id="sectNum">Sector 1 of 7</div><div id="sector">Bump run</div><div class="readings"><span id="support">0/4 tires</span> loaded · pitch <span id="pitch">0°</span></div><div id="progress" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 <dl id="gauges"><div><dt>Clock</dt><dd id="t">0.00 s</dd></div><div><dt>Speed</dt><dd id="speed">0 cm/s</dd></div><div><dt>Penalty</dt><dd id="pen">+0 s</dd></div></dl>
@@ -88,14 +95,12 @@ function surface(color,type){
 }
 mats[BLUE]=surface(BLUE,'paint');mats[RED]=surface(RED,'wood');mats[SAND]=surface(SAND,'sand');mats[0x8d95a8]=surface(0x9e805b,'wood');
 const floorMat=surface(0xaaa99d,'concrete');floorMat.map.repeat.set(48,48);
-const floor=mesh(new T.PlaneGeometry(30,30),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=-.60;floor.castShadow=false;
-function fixture(w,h,d,x,y,z,c){const m=mesh(new T.BoxGeometry(w,h,d),c);m.position.set(x,y,z);return m}
-for(const x of [-4,0,4,8]){
- fixture(2.8,.08,.65,x,.16,-2.3,mats[0x8d95a8]);
- for(const dx of [-1.22,1.22])for(const dz of [-.24,.24])fixture(.05,.76,.05,x+dx,-.22,-2.3+dz,DARK);
- for(let i=0;i<4;i++)fixture(.34,.18,.23,x-.9+i*.45,.29,-2.4,i%2?0x384844:0x8c7150);
-}
-fixture(24,4,.1,1,1.4,-3,0xc7c2ae);
+const floor=mesh(new T.PlaneGeometry(30,30),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=-.003;floor.castShadow=false;
+// The rules allow a robot to leave the tape and re-enter the lane. The
+// 5.9 × 6.9 m event area is laid out on the floor, with ground outside it.
+world.createCollider(RAPIER.ColliderDesc.cuboid(15,.05,15).setTranslation(0,-.05,0).setFriction(.9));
+const arena=mesh(new T.PlaneGeometry(5.9,6.9),0xb3b0a7);arena.rotation.x=-Math.PI/2;
+arena.position.set(1.45,-.0003,2.85);arena.castShadow=false;
 // Track path: turtle segments in cm, heading 0 = +x, positive = clockwise from above
 let px=0,pz=0,ph=0;const rad=d=>d*Math.PI/180;
 function seg(len,h){if(h!==undefined)ph=rad(h);const s={x:px,z:pz,h:ph,len,r:0};[px,pz]=pt(s,len,0);return s}
@@ -109,25 +114,37 @@ function pt(s,d,l){const h=head(s,d),rx=-Math.sin(h),rz=Math.cos(h);
 function paint(s,a,b,l,w,c,y){const n=s.r?40:1,v=[];for(let i=0;i<n;i++){const d=a+(b-a)*i/n,e=a+(b-a)*(i+1)/n;
  const q=[pt(s,d,l-w/2),pt(s,d,l+w/2),pt(s,e,l+w/2),pt(s,e,l-w/2)];for(const k of[0,1,2,0,2,3])v.push(q[k][0]*M,y*.001,q[k][1]*M)}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));const uv=[];for(let i=0;i<v.length;i+=3)uv.push(v[i]*4,(v[i+2]+v[i+1])*4);g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();mesh(g,c).castShadow=false}
-// 56 cm wide platform, top at floor level of the track; beyond it the car falls
-function deck(s){
- for(let d=Math.min(18,s.len/2);d<s.len;d+=80)for(const l of [-19,19])box(s,d,l,4,57,4,-31.5,mats[0x8d95a8],false);
- if(!s.r){box(s,s.len/2,0,s.len,3,56,-1.5,0x8d95a8);return}
- // Adjacent arc sections share radial end faces, avoiding overlapping cuboid corners.
- for(let i=0;i<40;i++){
-  const vertices=[];
-  for(const d of [s.len*i/40,s.len*(i+1)/40])for(const [l,y] of [[-28,-.03],[28,-.03],[28,0],[-28,0]]){
-   const [x,z]=pt(s,d,l);vertices.push([x*M,y,z*M]);
-  }
-  hull(vertices,0x8d95a8);
- }
+// Both offset edges meet at their mathematical intersection at a bend.
+const lanes=[];
+function lane(s,color=BLUE){lanes.push({s,color})}
+function edgeAt(s,d,offset,previous,following){
+ const position=pt(s,d,offset),start=d===0,finish=d===s.len;
+ if(!(start&&previous||finish&&following))return position;
+ const before=start?head(previous,previous.len):head(s,s.len);
+ const after=start?s.h:following.h;
+ const a=start?after:before,shift=offset*Math.tan((after-before)/2)*(start?-1:1);
+ // The previous offset edge advances by -offset*tan(turn/2).
+ return [position[0]-shift*Math.cos(a),position[1]-shift*Math.sin(a)];
 }
-function lane(s,c=BLUE){deck(s);paint(s,0,s.len,0,46,c,.1);for(const l of[-22,22])paint(s,0,s.len,l,2,RED,.25)}
-
+const tape=0xd9a525;
+function drawLaneSurfaces(){
+ lanes.forEach(({s,color},index)=>{
+  const count=s.r?60:1,previous=lanes[index-1]?.s,following=lanes[index+1]?.s;
+  for(const [left,right,material,y] of [[-21,21,color,.0001],[-23,-21,tape,.00025],[21,23,tape,.00025]]){
+   const v=[],uv=[];
+   for(let k=0;k<count;k++){
+    const d=s.len*k/count,e=k+1===count?s.len:s.len*(k+1)/count;
+    const q=[edgeAt(s,d,left,previous,following),edgeAt(s,d,right,previous,following),edgeAt(s,e,right,previous,following),edgeAt(s,e,left,previous,following)];
+    for(const n of [0,1,2,0,2,3]){const [x,z]=q[n];v.push(x*M,y,z*M);uv.push(x*M*4,z*M*4)}
+   }
+   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();mesh(geo,material).castShadow=false;
+  }
+ });
+}
 // Solid 8-corner slab, used for bumps, ramps and decks
 const FACES=[0,1,2,0,2,3,4,6,5,4,7,6,0,4,5,0,5,1,3,2,6,3,6,7,0,3,7,0,7,4,1,5,6,1,6,2];
-function hull(p,c,solid=true){if(c!==null){const v=[];for(const i of FACES)v.push(...p[i]);const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));const uv=[];for(let i=0;i<v.length;i+=3)uv.push(v[i]*4,(v[i+2]+v[i+1])*4);g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();mesh(g,c)}
- if(solid)world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(p.flat())).setFriction(1))}
+function hull(p,c,solid=true){let visual;if(c!==null){const v=[];for(const i of FACES)v.push(...p[i]);const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));const uv=[];for(let i=0;i<v.length;i+=3)uv.push(v[i]*4,(v[i+2]+v[i+1])*4);g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();visual=mesh(g,c)}
+ if(solid)world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(p.flat())).setFriction(1));return visual}
 // profile: [[distance, height, lateral offset]]; base fixes the underside, else it reaches the floor
 function prof(s,list,l,w,c=RED,thick,solid=true){for(let i=1;i<list.length;i++){const p=[];for(const[d,y,o=0]of[list[i-1],list[i]]){const lo=thick?Math.max(0,y-thick):0,top=Math.max(y,.15);
  for(const[side,yy]of[[-1,lo],[1,lo],[1,top],[-1,top]]){const[x,z]=pt(s,d,l+o+side*w/2);p.push([x*M,yy*M,z*M])}}hull(p,c,solid)}}
@@ -137,88 +154,186 @@ const labels=new T.Group();scene.add(labels);labels.visible=false;
 function label(text,x,z,y=28){const c=document.createElement('canvas');c.width=512;c.height=64;const g=c.getContext('2d');g.fillStyle='#343b36';g.fillRect(0,0,512,64);g.fillStyle='#fff';g.font='600 30px Segoe UI,sans-serif';g.textAlign='center';g.fillText(text,256,43);
  const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c)}));sp.scale.set(.56,.07,1);sp.position.set(x*M,y*M,z*M);labels.add(sp)}
 const tag=(s,d,t,y)=>label(t,...pt(s,d,-34),y);
-function web(s,d){const[x,z]=pt(s,d,0),v=[],P=(r,k)=>[x*M+Math.cos(k*Math.PI/4)*r*M,.004,z*M+Math.sin(k*Math.PI/4)*r*M];
+function web(s,d){const[x,z]=pt(s,d,0),v=[],P=(r,k)=>[x*M+Math.cos(k*Math.PI/4)*r*M,.00055,z*M+Math.sin(k*Math.PI/4)*r*M];
  for(let k=0;k<8;k++){v.push(...P(0,k),...P(18,k));for(const r of[6,11,16])v.push(...P(r,k),...P(r,k+1))}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));scene.add(new T.LineSegments(g,new T.LineBasicMaterial({color:WHITE})))}
 
 // S1 bump run: 486
-const a=seg(360,0),u=arc(40);lane(a);lane(u);web(a,35);web(a,85);web(a,300);
+const a=seg(360,0),u=arc(40);lane(a);lane(u);web(a,44);web(a,94);web(a,300);
 // Build the visible bump and its collider from the same measured profile.
-const bump=(s,d)=>{prof(s,[[d-2.5,0],[d-1,3.5],[d+1,3.5],[d+2.5,0]],0,44,RED)};
-[135,165,195,225].forEach(d=>bump(a,d));[30,63,96].forEach(d=>bump(u,d));
+const bump=(s,d)=>{prof(s,[[d-2.5,0],[d-1,3.5],[d+1,3.5],[d+2.5,0]],0,46,RED)};
+[135,165,195,225].forEach(d=>bump(a,d));[1,2,3].forEach(k=>bump(u,k*Math.PI*40/6));
 tag(a,180,'4 bumps  H3.5 x 5');tag(u,63,'U-turn R40, 3 bumps');
 // S2 spider's lair: 580
-const b=seg(120),mz=seg(120),b2=seg(40),c1=seg(140,146),c2=seg(80,32),c3=seg(80,146);[b,mz,b2,c1,c2,c3].forEach(s=>lane(s));web(b2,20);
-[15,45,75,105].forEach((d,i)=>box(mz,d,i%2?11.5:-11.5,1.5,10,23,5,DARK));
+const b=seg(120),mz=seg(120),b2=seg(40),c1=seg(140,150),c2=seg(80,30),c3=seg(80,150);[b,mz,b2,c1,c2,c3].forEach(s=>lane(s));web(b2,20);
+[15,45,75,105].forEach((d,i)=>box(mz,d,i%2?11.5:-11.5,10,10,23,5,DARK));
 for(const s of[c1,c2,c3])paint(s,s.len*.3,s.len*.7,0,2.5,WHITE,.3);
 tag(mz,60,'Maze 4 walls 23 x H10, 30 apart');tag(c1,70,'Fang chicane 140 / 80 / 80');
 // S3 web bridge: 380
 const d0=seg(40,0),br=seg(160),n=seg(80,270),e=seg(40,0),hp=seg(60);[d0,br,n,e,hp].forEach(s=>lane(s));
 prof(br,[[0,0],[20,10]],0,46);prof(br,[[140,10],[160,0]],0,46);
 for(const l of[-14.5,14.5])prof(br,[[20,10],[140,10]],l,17,RED,1.5);
-for(const[p,q]of[[20,39],[51,64],[76,89],[101,140]])prof(br,[[p,10],[q,10]],0,12,RED,1.5);
+for(const[p,q]of[[20,44],[56,74],[86,104],[116,140]])prof(br,[[p,10],[q,10]],0,12,RED,1.5);
 paint(n,18,62,0,2,WHITE,.3);prof(hp,[0,10,20,30,40,50,60].map(d=>[d,10*Math.sin(Math.PI*d/60)]),0,46);
 tag(br,80,'Ball bridge 160 x H10, 3 holes 12x12');tag(hp,30,'Arched hump 60 x H10');
 // S4 desert loop: 326
-const ds=arc(104);lane(ds,SAND);paint(ds,ds.len/3,ds.len*2/3,0,42,BLUE,.2);
+const ds=arc(104);lane(ds,SAND);paint(ds,ds.len/3,ds.len*2/3,0,42,BLUE,.36);
 let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const looseRocks=[];
 for(let i=0;i<34;i++){const d=ds.len*(.36+.28*rnd()),l=rnd()*34-17,h=i%11?1.5+rnd()*2:6,w=3+rnd()*3;
  // Each rock uses the same vertices for rendering and collision.
  const rock=(k,t)=>{const q=[];for(const e of[-1,1])for(const[side,y]of[[-1,0],[1,0],[.5,h*t],[-.5,h*t]]){const[x,z]=pt(ds,d+e*w*(y?.25:k),l+side*w*(y?.5:k));q.push([x*M,y*M,z*M])}return q};
- hull(rock(.5,1),DARK)}
+ const points=rock(.5,1),[cx,cz]=pt(ds,d,l);
+ const rest={x:cx*M,y:h*M/2+.0005,z:cz*M};
+ const local=points.map(([x,y,z])=>[x-rest.x,y-h*M/2,z-rest.z]);
+ const stone=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(rest.x,rest.y,rest.z).setCcdEnabled(true).setAngularDamping(.65));
+ world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(local.flat())).setDensity(1900).setFriction(.85),stone);
+ const visual=hull(local,DARK,false);
+ visual.position.copy(rest);looseRocks.push({stone,visual,rest});
+}
 const gravel=new T.InstancedMesh(new T.DodecahedronGeometry(.004),mat(0xb5996e),500),pebble=new T.Object3D();let grains=0;
 for(let i=0;i<500;i++){const d=rnd()*ds.len;if(d>ds.len/3&&d<ds.len*2/3)continue;const [x,z]=pt(ds,d,rnd()*40-20);pebble.position.set(x*M,.003,z*M);pebble.scale.set(1+rnd(),.3+rnd()*.4,1);pebble.rotation.y=rnd()*6;pebble.updateMatrix();gravel.setMatrixAt(grains++,pebble.matrix)}
 gravel.count=grains;scene.add(gravel);
 tag(ds,ds.len/2,'Sand U-turn 326, R104, rocks to H6');
 // S5 zig-zag bridge: 280
 const f=seg(60),zz=seg(180),g2=seg(40);[f,zz,g2].forEach(s=>lane(s));web(f,30);web(g2,20);
-for(const side of[-1,1]){const l=side*11.5,p=[[20,10,0]];for(let i=1;i<=7;i++)p.push([20+i*20,10,i==7?0:(i%2?3:-3)]);
+for(const side of[-1,1]){const l=side*11.5,p=[[20,10,0]];for(let d=27.5,i=0;d<160;d+=15,i++)p.push([d,10,i%2?-3:3]);p.push([160,10,0]);
  prof(zz,[[0,0],[20,10]],l,15);prof(zz,p,l,15,RED,1.5);prof(zz,[[160,10],[180,0]],l,15)}
 tag(zz,90,'Zig-zag 180 x H10, decks 15, gap 8');
 // S6 tunnel and see-saw: 320
 const roof=new T.MeshStandardMaterial({color:0xa8b8b3,roughness:.28,transparent:true,opacity:.23,side:T.DoubleSide,depthWrite:false});
-function tunnel(p,q){lane(p);lane(q);const wall=(s,x,y,l)=>box(s,(x+y)/2,l,y-x,40,1.5,20,roof);
- for(const l of[-24,24]){const inner=l*Math.sin(q.h-p.h)>0;wall(p,0,p.len-(inner?23:-23),l);wall(q,inner?23:-23,q.len,l)}
- box(p,(p.len-23)/2,0,p.len-23,1,48,40.5,roof);box(q,(q.len+23)/2,0,q.len-23,1,48,40.5,roof);box(p,p.len,0,46,1,48,40.5,roof);
- box(p,p.len+23.5,0,1.5,40,46,20,roof);box(q,-23.5,0,1.5,40,46,20,roof);for(const [section,d] of [[p,1],[q,q.len-1]]){
-  for(const l of [-24,24])box(section,d,l,1.7,41,1.7,20.5,0x666b66,false);
-  box(section,d,0,1.7,1.7,49,41,0x666b66,false);
- }tag(p,p.len,'L tunnel, clearance H40',52)}
+function tunnel(p,q){
+ lane(p);lane(q);
+ const sign=Math.sign(Math.sin(q.h-p.h));
+ for(const l of [-23.75,23.75]){
+  const bend=sign*l;
+  box(p,(p.len-bend)/2,l,p.len-bend,40,1.5,20,roof);
+  box(q,(q.len+bend)/2,l,q.len-bend,40,1.5,20,roof);
+ }
+ box(p,(p.len-24.5)/2,0,p.len-24.5,1,49,40.5,roof);
+ box(p,p.len,0,49,1,49,40.5,roof);
+ box(q,(q.len+24.5)/2,0,q.len-24.5,1,49,40.5,roof);
+ for(const [section,d] of [[p,1],[q,q.len-1]]){
+  for(const l of [-23.75,23.75])box(section,d,l,1,40,1.5,20,0x666b66,false);
+  box(section,d,0,1,1,49,40.5,0x666b66,false);
+ }
+ tag(p,p.len,'L tunnel, clearance H40',52);
+}
 const s6=seg(20,90),t1=seg(60),t2=seg(60,0);lane(s6);tunnel(t1,t2);
 const g3=seg(40),sw=seg(100),g4=seg(40);[g3,sw,g4].forEach(s=>lane(s));web(g3,20);web(g4,20);
-const[sx,sz]=pt(sw,50,0);box(sw,50,0,4,7.6,44,3.8,DARK);
-const tilt={x:0,y:0,z:Math.sin(rad(5)),w:Math.cos(rad(5))};
-const saw=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(sx*M,.095,sz*M).setRotation(tilt).setCanSleep(false));
-const pivot=world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(sx*M,.095,sz*M));
-world.createImpulseJoint(RAPIER.JointData.revolute({x:0,y:0,z:0},{x:.008,y:0,z:0},{x:0,y:0,z:1}),pivot,saw,true);
-const sawCol=world.createCollider(RAPIER.ColliderDesc.cuboid(.5,.005,.22).setMass(.6).setFriction(1),saw);
-const sawMesh=mesh(new T.BoxGeometry(1,.01,.44),RED);
-tag(sw,50,'See-saw 100, rests H19',34);
+const [sx,sz]=pt(sw,50,0);
+prof(sw,[[44,0],[50,8.5],[56,0]],0,38,DARK);
+const sawAngle=Math.asin(.085/.508);
+const tilt={x:0,y:0,z:Math.sin(sawAngle/2),w:Math.cos(sawAngle/2)};
+const jointOffset={x:.008,y:-.01,z:0};
+const sawRest={x:sx*M-.008*Math.cos(sawAngle)-.01*Math.sin(sawAngle),
+ y:.085-.008*Math.sin(sawAngle)+.01*Math.cos(sawAngle),z:sz*M};
+const saw=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(sawRest.x,sawRest.y,sawRest.z).setRotation(tilt).setCanSleep(false));
+const pivot=world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(sx*M,.085,sz*M));
+world.createImpulseJoint(RAPIER.JointData.revolute({x:0,y:0,z:0},jointOffset,{x:0,y:0,z:1}),pivot,saw,true);
+world.createCollider(RAPIER.ColliderDesc.cuboid(.5,.01,.23).setMass(.6).setFriction(1),saw);
+const sawMesh=mesh(new T.BoxGeometry(1,.02,.46),RED);
+tag(sw,50,'See-saw 100 · pivot H8.5 · raised end H19',34);
 // S7 final climb: 440
-const h1=seg(20),h2=seg(20,90),t3=seg(60),t4=seg(60,180);lane(h1);lane(h2);tunnel(t3,t4);
-const h3=seg(60),ud=seg(160),fin=seg(60,90);[h3,ud,fin].forEach(s=>lane(s));web(fin,30);
+const h2=seg(20,90),t3=seg(60),t4=seg(60,180);lane(h2);tunnel(t3,t4);
+const h3=seg(60),ud=seg(160),exitTurn=seg(20),fin=seg(60,90);[h3,ud,exitTurn,fin].forEach(s=>lane(s));web(fin,30);
 prof(ud,[[0,0],[20,10],[60,10],[80,0]],0,46);prof(ud,[[80,0],[100,10],[140,10],[160,0]],0,46);
 tag(ud,80,'Up-down bridge 160 x H10');
-// Corner patches, start and finish
-for(const s of[c2,c3,d0,n,e,t1,t2,h2,t4,fin,c1])paint({x:s.x-23*Math.cos(s.h),z:s.z-23*Math.sin(s.h),h:s.h,r:0},0,46,0,44,BLUE,.05);
-for(const s of[[a,0],[fin,fin.len]])for(let i=0;i<8;i++)for(let j=0;j<2;j++)paint(s[0],s[1]-4+j*4,s[1]+j*4,-20+i*5.7,5.7,(i+j)%2?DARK:WHITE,.4);
-label('START',0,0);label('FINISH',px,pz);
-
-for(const s of[b,mz,c1,c2,c3,d0,n,e,t1,t2,g3,h2,t4,fin])box({x:s.x,z:s.z,h:s.h,r:0},0,0,56,3,56,-1.52,0x8d95a8);
-
-// Checkpoints: [last segment of the sector]
-const cps=[u,c3,hp,ds,g2,g4,fin].map((s,i)=>{const[x,z]=pt(s,s.len,0),h=[b,d0,ds,f,s6,h1,fin][i].h; // heading of the next sector
- if(i<6){paint(s,s.len-1.5,s.len,0,46,WHITE,.5);label('CP'+(i+1),x,z,20)}return{x,z,h}});
-
-// Car: 22.8 x 19.6 cm, 4WD, 1.2 kg
+drawLaneSurfaces();
+function checker(s,d){
+ for(let i=0;i<10;i++)for(let j=0;j<2;j++)paint(s,d-4+j*2,d-2+j*2,-20.7+i*4.6,4.6,(i+j)%2?DARK:WHITE,.55);
+}
+checker(a,0);checker(fin,fin.len);label('START',0,0);label('FINISH',px,pz);
+// The page-2 plan places CP5 and CP6 20 cm before their respective turns.
+// CP2 is a vertical gate across the exit, on the outgoing bridge approach.
+const gates=[[b,0],[d0,0],[ds,0],[f,0],[g2,20],[g4,20],[fin,fin.len]];
+const cps=gates.map(([s,d],i)=>{
+ const [x,z]=pt(s,d,0),h=head(s,d);
+ if(i<6){const line={x,z,h,r:0};paint(line,-.8,.8,0,46,0xc53733,.6);label('CP'+(i+1),...pt(line,0,-32),20)}
+ return {x,z,h};
+});
+function gatePosition(p,q,g){
+ const dx=p.x/M-g.x,dz=p.z/M-g.z,c=Math.cos(g.h),s=Math.sin(g.h);
+ const forward=new T.Vector3(1,0,0).applyQuaternion(q),side=new T.Vector3(0,0,1).applyQuaternion(q);
+ const along=dx*c+dz*s;
+ const tail=along-Math.max(frame.length/2+.004,frame.ax+profile.radius)*100*Math.abs(forward.x*c+forward.z*s)-(frame.halfTrack+.0155)*100*Math.abs(side.x*c+side.z*s);
+ return {tail,across:-dx*s+dz*c};
+}
+// Ordered route checks keep an off-lane trip across the arena from awarding a sector.
+const passages=[
+ [[a,180],[u,u.len/2]],
+ [[mz,60],[c1,85],[c2,40],[c3,40]],
+ [[br,80,10],[n,40],[hp,30,10]],
+ [[ds,ds.len/2]],
+ [[zz,90,10]],
+ [[t1,20],[t2,35],[sw,50,8.5]],
+ [[t3,20],[t4,35],[ud,40,10],[ud,120,10]]
+].map(section=>section.map(([s,d,height=0])=>{const [x,z]=pt(s,d,0);return{x,z,h:head(s,d),height}}));
+let passageIndex=0,oldPassageDistance=null;
+function observePassage(index,p){
+ const target=passages[index]?.[passageIndex];if(!target)return;
+ const dx=p.x/M-target.x,dz=p.z/M-target.z,cs=Math.cos(target.h),sn=Math.sin(target.h);
+ const along=dx*cs+dz*sn,across=-dx*sn+dz*cs;
+ if(oldPassageDistance!==null&&oldPassageDistance<0&&along>=0&&Math.abs(across)<=23&&p.y/M>=target.height+2){
+  passageIndex++;oldPassageDistance=null;
+ }else oldPassageDistance=along;
+}
+// Dimensions in metres. Ready-to-run chassis masses are prototype estimates.
+const frames={
+ birch:{name:'Birch twin-deck',ax:.070,halfTrack:.082,length:.203,deckWidth:.125,axleY:-.026,battX:-.037,battY:.016,mass:1.20,bodyY:.010,bodyH:.016},
+ tray:{name:'Compact folded tray',ax:.058,halfTrack:.073,length:.177,deckWidth:.116,axleY:-.021,battX:-.014,battY:.008,mass:1.02,bodyY:.002,bodyH:.010},
+ rail:{name:'Long twin-rail frame',ax:.079,halfTrack:.083,length:.220,deckWidth:.124,axleY:-.033,battX:-.018,battY:.020,mass:1.27,bodyY:.016,bodyH:.015}
+};
+const motorFamilies={
+ mp:{name:'N20 · Pololu MP',size:'N20',amps:.67,idle:.07},
+ hp:{name:'N20 · Pololu HP',size:'N20',amps:1.6,idle:.10},
+ n600:{name:'N20 · Canada Robotix',size:'N20',amps:.607,idle:.050},
+ d25:{name:'25D · Pololu LP',size:'25D',amps:2,idle:.10}
+};
+function pololu(id,family,rpm,kgcm,ratio,grams=9.5,length=25){
+ return {id:String(id),family,rpm,torque:kgcm*.0980665,ratio,grams,length,volts:6,source:'https://www.pololu.com/product/'+id+'/specs'};
+}
+const variants=[
+ pololu(2368,'mp',150,1.3,150),pololu(2367,'mp',220,.94,100),pololu(2366,'mp',290,.78,75),
+ pololu(2365,'mp',420,.54,50),pololu(2364,'mp',720,.33,30),
+ pololu(998,'hp',590,.86,50),pololu(1093,'hp',1000,.57,30),
+ {id:'2839',family:'n600',rpm:600,torque:.0243,ratio:null,grams:9.5,length:25,volts:6,source:'https://www.canadarobotix.com/products/2839'},
+ pololu(1584,'d25',180,3.9,34,88,52),pololu(1583,'d25',290,2.5,20.4,85,50),pololu(1582,'d25',630,1.3,9.7,82,48)
+];
+let frame=frames.birch,motor=variants.find(v=>v.id==='2367');
+const motorSetup={mass:1.2,rpm:motor.rpm,torque:motor.torque};
+function buildMass(frame,motor){return frame.mass+4*(motor.grams-9.5)/1000}
+const tireRadius=.0425,trackRadius=.034,pitchCircle=trackRadius-.0025;
+let body,bot,chassis,shell,wheels,trackGroup,gear,animateTracks,setRobotMass;
+let ignoreContacts=1,loadedUnits=0,lastSupport=0;
+const driveOptions={
+ wheels:{radius:tireRadius,efficiency:.94,steering:.8,sandGrip:.59,cornerGrip:.75},
+ tracks:{radius:trackRadius,efficiency:.85,steering:.7,sandGrip:.72,cornerGrip:.88}
+};
+let drive='wheels',profile=driveOptions.wheels;
+function assembleRobot(){
+const axleX=frame.ax;
 const body=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setCcdEnabled(true).setAngularDamping(1));
-const chassis=world.createCollider(RAPIER.ColliderDesc.cuboid(.105,.016,.055).setTranslation(0,.01,0).setMass(1.2).setFriction(.3),body);
+const structure=[];
+function frameMember(length,height,width,x,y,z,fraction){
+ const desc=RAPIER.ColliderDesc.cuboid(length/2,height/2,width/2).setTranslation(x,y,z).setDensity(0).setFriction(.32);
+ structure.push({collider:world.createCollider(desc,body),fraction,x,y,z});
+}
+if(frame===frames.rail){
+ for(const z of [-.049,.049])frameMember(frame.length,.014,.015,0,.006,z,.19);
+ for(const x of [-.076,0,.076])frameMember(.012,.006,.105,x,.002,0,.06);
+}else{
+ frameMember(frame.length,.004,frame.deckWidth,0,frame===frames.tray?-.006:-.004,0,.38);
+ for(const z of [-1,1])frameMember(frame.length*.84,frame===frames.tray?.018:.003,.010,0,frame===frames.tray?.002:.042,z*(frame.deckWidth/2-.006),.09);
+}
+frameMember(.068,.026,.040,frame.battX,frame.battY,0,.22);
+const chassis=structure[0].collider;
 const bot=new T.Group(),shell=new T.Group(),wheels=[];scene.add(bot);bot.add(shell);
 const part=(geo,c,x,y,z,g=bot)=>{const m=mesh(geo,c,g);m.position.set(x,y,z);return m},cube=(w,h,d)=>new T.BoxGeometry(w,h,d);
 // A routed upper plate, brushed cans and brass gearbox faces remain visible in bench view.
 const hardware=(hex,metalness,roughness)=>new T.MeshStandardMaterial({color:new T.Color(hex).convertSRGBToLinear(),metalness,roughness,envMap:studio,envMapIntensity:.55});
 const alloy=hardware(0xb8b7ac,.70,.34),brass=hardware(0xba945c,.64,.37),black=hardware(0x343531,.08,.84),rubber=hardware(0x302e2b,.02,.92),pcb=hardware(0x344f42,.12,.65);
-const ply=surface(0xb9a17e,'wood');
+const ply=frame===frames.birch?surface(0xb9a17e,'wood'):null;
 function routedPlate(length,width,height,cutouts,material,y,parent){
  const shape=new T.Shape();
  function slot(p,x,z,a,b,r){
@@ -230,64 +345,106 @@ function routedPlate(length,width,height,cutouts,material,y,parent){
  const piece=part(new T.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:6}),material,0,y,0,parent);piece.rotation.x=-Math.PI/2;
  return piece;
 }
-routedPlate(.203,.125,.003,[],alloy,-.005,bot);
-routedPlate(.172,.107,.003,[[-.066,-.038,.048,.076],[.005,-.029,.047,.058]],ply,.041,shell);
 function fastener(x,y,z,parent){
  part(new T.CylinderGeometry(.0031,.0031,.002,10),alloy,x,y,z,parent);
  part(cube(.0036,.00045,.00075),black,x,y+.0011,z,parent);
 }
-for(const x of [-.074,.074])for(const z of [-.044,.044]){
- part(new T.CylinderGeometry(.0027,.0027,.043,6),brass,x,.019,z);
- fastener(x,.045,z,shell);
+const batteryGroup=new T.Group();bot.add(batteryGroup);batteryGroup.position.set(frame.battX,frame.battY,0);
+const face=hardware(0x556257,.13,.48),darkSteel=hardware(0x454c4a,.68,.42);
+function roundBox(length,height,width,r,material,x,y,z,parent=bot){
+ const sh=new T.Shape(),l=length/2,h=height/2;sh.moveTo(-l+r,-h);sh.lineTo(l-r,-h);sh.quadraticCurveTo(l,-h,l,-h+r);
+ sh.lineTo(l,h-r);sh.quadraticCurveTo(l,h,l-r,h);sh.lineTo(-l+r,h);sh.quadraticCurveTo(-l,h,-l,h-r);sh.lineTo(-l,-h+r);sh.quadraticCurveTo(-l,-h,-l+r,-h);
+ return part(new T.ExtrudeGeometry(sh,{depth:width,bevelEnabled:false,curveSegments:6}),material,x,y,z-width/2,parent);
+}
+roundBox(.068,.024,.039,.005,face,0,0,0,batteryGroup);
+for(const x of [-.023,.023]){roundBox(.006,.026,.040,.002,black,x,0,0,batteryGroup);part(cube(.008,.002,.013),darkSteel,x,.014,0,batteryGroup)}
+const decalCanvas=document.createElement('canvas');decalCanvas.width=256;decalCanvas.height=88;
+const dc=decalCanvas.getContext('2d');dc.fillStyle='#c5c3ac';dc.fillRect(0,0,256,88);
+dc.fillStyle='#29302a';dc.font='bold 32px monospace';dc.fillText('PACK  /  DC',9,38);
+dc.fillRect(10,48,235,2);dc.font='19px monospace';dc.fillText('REGULATED DRIVE',10,74);
+const decal=new T.CanvasTexture(decalCanvas);decal.encoding=T.sRGBEncoding;
+const tagMesh=part(new T.PlaneGeometry(.037,.014),new T.MeshStandardMaterial({map:decal,roughness:.75}),0,.0123,0,batteryGroup);tagMesh.rotation.x=-Math.PI/2;
+const boardX=frame===frames.tray?.046:.053;
+part(cube(.041,.002,.030),pcb,boardX,.016,0);
+part(cube(.018,.004,.012),alloy,boardX-.004,.019,0);
+for(const side of [-1,1])for(let k=0;k<8;k++)part(cube(.0016,.004,.0016),brass,boardX-.017+k*.0047,.019,side*.013);
+for(let i=0;i<4;i++)part(cube(.002,.008,.014),darkSteel,boardX+.012+i*.0028,.021,0);
+part(cube(.006,.004,.003),new T.MeshStandardMaterial({color:0x65836d,emissive:0x314f29}),boardX-.014,.019,.008);
+if(frame===frames.rail){
+ for(const z of [-.049,.049]){
+  part(cube(frame.length,.013,.003),darkSteel,0,.006,z);
+  part(cube(frame.length,.003,.015),alloy,0,0,z);
+  for(let x=-.091;x<.1;x+=.026)fastener(x,.002,z);
+ }
+ for(const x of [-.076,0,.076])part(cube(.012,.006,.106),alloy,x,.002,0);
+ routedPlate(.127,.084,.0025,[[-.045,-.03,.027,.06],[.012,-.023,.029,.046]],alloy,.043,shell);
+}else if(frame===frames.tray){
+ routedPlate(frame.length,frame.deckWidth,.002,[],alloy,-.007,bot);
+ for(const z of [-.057,.057])roundBox(.165,.018,.002,.004,alloy,0,.002,z);
+ const cover=routedPlate(.070,.084,.002,[[-.024,-.027,.014,.054],[.004,-.027,.014,.054]],darkSteel,.035,shell);cover.position.x=.035;
+}else{
+ routedPlate(frame.length,frame.deckWidth,.003,[],alloy,-.005,bot);
+ routedPlate(.172,.107,.003,[[-.066,-.038,.048,.076],[.005,-.029,.047,.058]],ply,.041,shell);
+}
+const coverXs=frame===frames.tray?[.005,.065]:frame===frames.rail?[-.056,.056]:[-.074,.074];
+const topY=frame===frames.tray?.035:frame===frames.rail?.043:.041;
+for(const x of coverXs)for(const z of [-1,1].map(s=>s*(frame===frames.birch?.044:.036))){
+ part(new T.CylinderGeometry(.0027,.0027,topY,6),brass,x,topY/2,z);fastener(x,topY+.003,z,shell);
 }
 function cable(points,c,r=.0012,parent=bot){
  const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
- return part(new T.TubeGeometry(path,12,r,5,false),c,0,0,0,parent);
+ return part(new T.TubeGeometry(path,14,r,6,false),c,0,0,0,parent);
 }
-part(cube(.069,.025,.042),hardware(0x494c43,.12,.53),-.043,.013,0);
-for(const x of [-.066,-.031])part(cube(.007,.027,.044),black,x,.013,0);
-part(cube(.049,.002,.036),pcb,.032,.012,0);
-part(cube(.019,.004,.016),alloy,.03,.015,0);
-for(const z of [-.015,.015])for(let k=0;k<8;k++)part(cube(.0015,.003,.0015),brass,.013+k*.005,.015,z);
-part(cube(.028,.002,.024),pcb,.077,.007,0);
-for(let i=0;i<5;i++)part(cube(.002,.010,.017),black,.066+i*.004,.013,0);
-part(cube(.013,.006,.008),black,-.074,.049,-.022,shell);
-part(cube(.006,.004,.006),hardware(0xa24832,.1,.53),-.074,.054,-.022,shell);
-const ink=document.createElement('canvas');ink.width=256;ink.height=64;
-const print=ink.getContext('2d');print.fillStyle='#cecabe';print.fillRect(0,0,256,64);print.fillStyle='#363832';print.font='bold 36px monospace';print.textAlign='center';print.fillText('N20 / 4WD',128,45);
-const plate=part(new T.PlaneGeometry(.043,.0107),new T.MeshBasicMaterial({map:new T.CanvasTexture(ink)}),.003,.0445,.041,shell);plate.rotation.x=-Math.PI/2;
+const switchX=coverXs[0]+.012;
+part(cube(.012,.006,.008),black,switchX,topY+.005,-.020,shell);
+part(cube(.006,.004,.006),hardware(0xa24832,.1,.53),switchX,topY+.009,-.020,shell);
+const can25=motorFamilies[motor.family].size==='25D',motorLength=motor.length/1000;
 for(const side of [-1,1]){
- cable([[-.05,.025,side*.02],[-.035,.03,side*.031],[.02,.023,side*.036],[.077,.012,side*.01]],side>0?0x794038:0x282825);
- for(const x of [-.07,.07]){
-  part(cube(.012,.010,.016),alloy,x,-.026,side*.048);
-  part(cube(.012,.010,.009),brass,x,-.026,side*.0605);
-  part(cube(.016,.004,.018),alloy,x,-.018,side*.053);
-  part(cube(.004,.018,.018),alloy,x+.006,-.010,side*.053);
-  const shaft=part(new T.CylinderGeometry(.0015,.0015,.009,12),alloy,x,-.026,side*.0695);shaft.rotation.x=Math.PI/2;
-  cable([[x,-.024,side*.04],[x*.8,-.002,side*.035],[.054,.009,side*.027],[.072,.01,side*.012]],side>0?0x71443b:0x32312e,.0008);
+ cable([[frame.battX+.022,frame.battY+.008,side*.016],[0,.025,side*.029],[.034,.027,side*.029],[boardX,.019,side*.012]],side>0?0x894136:0x222524);
+ for(const x of [-axleX,axleX]){
+  const faceZ=frame.halfTrack-.016,y=frame.axleY;
+  const shaftPart=(r,len,z,mat)=>{const m=part(new T.CylinderGeometry(r,r,len,32),mat,x,y,side*z);m.rotation.x=Math.PI/2;return m};
+  if(can25){
+   shaftPart(.0124,motorLength-.017,faceZ-(motorLength+.017)/2,alloy);
+   shaftPart(.0125,.017,faceZ-.0085,darkSteel);shaftPart(.007,.003,faceZ+.001,alloy);
+   shaftPart(.011,.003,faceZ-motorLength,black);
+   part(cube(.028,.003,.025),alloy,x,y+.014,side*(faceZ-.012));
+   for(const sign of [-1,1])fastener(x+sign*.010,y+.016,side*(faceZ-.014));
+  }else{
+   roundBox(.012,.010,.016,.002,alloy,x,y,side*(faceZ-.017));
+   for(const d of [.001,.0085])part(cube(.012,.010,.0015),brass,x,y,side*(faceZ-d));
+   for(const off of [-.003,.0025]){
+    const gearWheel=shaftPart(.0033,.0025,faceZ-.0045,brass);gearWheel.position.x+=off;
+   }
+   part(cube(.016,.003,.016),alloy,x,y+.0065,side*(faceZ-.010));
+  }
+  shaftPart(can25?.002:.0015,.014,faceZ+.007,alloy);
+  part(cube(.004,Math.abs(y)+.003,.012),alloy,x+(can25?.012:.007),y/2,side*(faceZ-.007));
+  cable([[x,y,side*(faceZ-motorLength)],[x*.85,-.002,side*.035],[.034,.013,side*.033],[boardX,.019,side*.012]],side>0?0x743f35:0x353932,.00085);
  }
 }
-part(cube(.009,.013,.12),black,.105,.002,0);
-const tireRadius=.0425,trackRadius=.034,axleX=.07;
-const driveOptions={
- wheels:{radius:tireRadius,efficiency:.94,steering:.8,sandGrip:.59,cornerGrip:.75},
- tracks:{radius:trackRadius,efficiency:.85,steering:.7,sandGrip:.72,cornerGrip:.88}
-};
-let drive='wheels',profile=driveOptions.wheels;
+roundBox(.008,.014,frame.deckWidth,.003,black,frame.length/2,.002,0);
 function disc(parent,radius,width,color,z=0,count=32){
  const m=part(new T.CylinderGeometry(radius,radius,width,count),color,0,0,z,parent);m.rotation.x=Math.PI/2;return m;
 }
-for(const x of [axleX,-axleX])for(const z of [-.085,.085]){
+for(const x of [axleX,-axleX])for(const z of [-frame.halfTrack,frame.halfTrack]){
  const w=new T.Group();bot.add(w);wheels.push(w);
  const contour=[[.018,-.015],[.032,-.015],[.039,-.0125],[.041,-.009],[.041,.009],[.039,.0125],[.032,.015],[.018,.015],[.018,-.015]];
  const tire=mesh(new T.LatheGeometry(contour.map(v=>new T.Vector2(...v)),48),rubber,w);tire.rotation.x=Math.PI/2;
- disc(w,.019,.028,black);disc(w,.012,.003,alloy,Math.sign(z)*.015);disc(w,.005,.004,brass,Math.sign(z)*.017,6);
+ // Stamped wheel centre: recessed open spokes, rim lip and a hex shaft nut.
+ const out=Math.sign(z);
+ const rim=mesh(new T.TorusGeometry(.019,.0018,8,48),alloy,w);rim.position.z=out*.0125;
+ for(let k=0;k<6;k++){
+  const a=k*Math.PI/3,spoke=part(cube(.004,.016,.0025),darkSteel,-Math.sin(a)*.012,Math.cos(a)*.012,out*.010,w);
+  spoke.rotation.z=a;
+ }
+ disc(w,.006,.025,alloy);disc(w,.0043,.004,brass,out*.014,6);disc(w,.0016,.001,alloy,out*.0165);
  const lugs=new T.InstancedMesh(cube(.007,.003,.013),black,52),lug=new T.Object3D();
  for(let k=0;k<52;k++){const a=Math.floor(k/2)*2*Math.PI/26+(k%2)*.08;lug.position.set(Math.sin(a)*.041,Math.cos(a)*.041,k%2?.007:-.007);lug.rotation.set(0,(k%2?1:-1)*.32,-a);lug.updateMatrix();lugs.setMatrixAt(k,lug.matrix)}
  w.add(lugs);
 }
 const trackUnits=[],trackGroup=new T.Group();bot.add(trackGroup);trackGroup.visible=false;
-const pitchCircle=trackRadius-.0025,span=axleX*2,perimeter=2*span+2*Math.PI*pitchCircle;
+const span=axleX*2,perimeter=2*span+2*Math.PI*pitchCircle;
 // Clockwise distance around the upper run, nose, lower run and tail.
 function beltPoint(distance){
  let d=((distance%perimeter)+perimeter)%perimeter;
@@ -329,10 +486,8 @@ function animateTracks(){
 }
 // Each rigid N20 mount carries its own solid running gear. Native contacts hold
 // the robot up, including the sides of tires and the full underside of a belt.
-const motorSetup={mass:1.2,rpm:220,torque:.092};
-const axleHeight=-.026;
+const axleHeight=frame.axleY;
 const gear={wheels:[],tracks:[]};
-let ignoreContacts=1,loadedUnits=0,lastSupport=0;
 function attachGear(mode,shape,side,motors,spinIndices){
  const collider=world.createCollider(shape.setFriction(0)
   .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0).setDensity(0),body);
@@ -341,10 +496,10 @@ function attachGear(mode,shape,side,motors,spinIndices){
 }
 for(let i=0;i<wheels.length;i++){
  const side=i%2?1:-1,x=i<2?axleX:-axleX;
- wheels[i].position.set(x,axleHeight,side*.085);
+ wheels[i].position.set(x,axleHeight,side*frame.halfTrack);
  const tire=RAPIER.ColliderDesc.roundCylinder(.012,tireRadius-.003,.003)
   .setRotation({x:Math.SQRT1_2,y:0,z:0,w:Math.SQRT1_2})
-  .setTranslation(x,axleHeight,side*.085);
+  .setTranslation(x,axleHeight,side*frame.halfTrack);
  attachGear('wheels',tire,side,1,[i]);
 }
 // Convex extrusion of the actual two-axle belt outline, including both noses.
@@ -354,20 +509,39 @@ for(let i=0;i<2;i++){
   const angle=-Math.PI/2+k*Math.PI/20;
   vertices.push(sign*(axleX+trackRadius*Math.cos(angle)),trackRadius*Math.sin(angle),z);
  }
- const belt=RAPIER.ColliderDesc.convexHull(new Float32Array(vertices)).setTranslation(0,axleHeight,side*.085);
+ const belt=RAPIER.ColliderDesc.convexHull(new Float32Array(vertices)).setTranslation(0,axleHeight,side*frame.halfTrack);
  attachGear('tracks',belt,side,2,[i,i+2]);
 }
 function setRobotMass(){
- chassis.setMass(motorSetup.mass*.78);
+ for(const item of structure)item.collider.setMass(motorSetup.mass*item.fraction);
  for(const [mode,units] of Object.entries(gear)){
   for(const unit of units)unit.collider.setMass(mode===drive?motorSetup.mass*.22/units.length:0);
  }
  // Rapier updates attached collider mass properties at the next physics step.
 }
 setRobotMass();
-
+const com=new T.Vector3(0,axleHeight*.22,0);
+for(const item of structure)com.addScaledVector(item,item.fraction);
+wheels.forEach(w=>w.visible=drive==='wheels');trackGroup.visible=drive==='tracks';
+return {body,bot,chassis,shell,wheels,gear,trackGroup,animateTracks,setRobotMass,com};
+}
+let centerOfMass;
+function installRobot(){
+ if(bot){
+  world.removeRigidBody(body);scene.remove(bot);
+  const geo=new Set(),materials=new Set(),textures=new Set(),shared=new Set(Object.values(mats));
+  bot.traverse(o=>{if(o.geometry)geo.add(o.geometry);if(o.material&&!shared.has(o.material))materials.add(o.material);if(o.isInstancedMesh&&o.dispose)o.dispose()});
+  for(const g of geo)g.dispose();
+  for(const m of materials){if(m.map)textures.add(m.map);m.dispose()}
+  for(const t of textures)t.dispose();
+ }
+ ({body,bot,chassis,shell,wheels,gear,trackGroup,animateTracks,setRobotMass,com:centerOfMass}=assembleRobot());
+ ignoreContacts=1;loadedUnits=lastSupport=0;
+}
+installRobot();
 function selectDrive(name){
  if(name===drive)return;
+ if(running)changedDuringTrial=true;
  const rise=driveOptions[name].radius-profile.radius;
  drive=name;profile=driveOptions[name];trackGroup.visible=name==='tracks';
  for(const [mode,units] of Object.entries(gear))for(const unit of units)unit.collider.setEnabled(mode===name);
@@ -379,7 +553,7 @@ function selectDrive(name){
 }
 function velocityAt(rigid,point){
  if(!rigid||!rigid.isDynamic())return new T.Vector3();
- const center=rigid===body?new T.Vector3(0,.01*.78+axleHeight*.22,0)
+ const center=rigid===body?new T.Vector3().copy(centerOfMass)
   .applyQuaternion(new T.Quaternion().copy(rigid.rotation())).add(rigid.translation()):rigid.translation();
  const arm=new T.Vector3().subVectors(point,center);
  return new T.Vector3().copy(rigid.angvel()).cross(arm).add(rigid.linvel());
@@ -450,14 +624,14 @@ function driveGear(dt,q,precision){
 document.querySelectorAll('[data-drive]').forEach(button=>button.onclick=()=>selectDrive(button.dataset.drive));
 // Race state
 let time,pen,next,tries,skipped,running,done,view=3,zoom=1;const keys={};let throttle=0,steer=0,rolling=0,load=0,contact=0,landing=0,sand=false;
-const wheelSpin=[0,0,0,0];let drill=null;
+const wheelSpin=[0,0,0,0];let drill=null,previousTail=-Infinity,changedDuringTrial=false;
 const sectorNames=['Bump run','Spider’s lair','Web bridge','Desert loop','Zig-zag bridge','Tunnel & see-saw','Final climb'];
 // Gearmotor harmonics and filtered tire noise follow the simulated drivetrain.
-let audio,mix,motor,tone,hiss,noiseFilter,noiseBuffer,muted=false,lastHit=-1;
+let audio,mix,motorOsc,tone,hiss,noiseFilter,noiseBuffer,muted=false,lastHit=-1;
 function enableAudio(){
  if(!audio){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
  audio=new AC();mix=audio.createGain();mix.gain.value=muted?0:.32;mix.connect(audio.destination);
- motor=audio.createOscillator();motor.type='triangle';tone=audio.createGain();tone.gain.value=0;motor.connect(tone).connect(mix);motor.start();
+ motorOsc=audio.createOscillator();motorOsc.type='triangle';tone=audio.createGain();tone.gain.value=0;motorOsc.connect(tone).connect(mix);motorOsc.start();
  noiseBuffer=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);const data=noiseBuffer.getChannelData(0);
  for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
  const src=audio.createBufferSource();src.buffer=noiseBuffer;src.loop=true;noiseFilter=audio.createBiquadFilter();noiseFilter.type='bandpass';hiss=audio.createGain();hiss.gain.value=0;src.connect(noiseFilter).connect(hiss).connect(mix);src.start();}
@@ -465,24 +639,28 @@ function enableAudio(){
 }
 function sounds(){
  if(!audio)return;const t=audio.currentTime;
- motor.frequency.setTargetAtTime(95+Math.min(1.5,rolling)*240+load*90,t,.045);
+ motorOsc.frequency.setTargetAtTime((motor.family==="d25"?63:100)+Math.min(1.8,rolling)*180+load*75,t,.045);
  tone.gain.setTargetAtTime(.115*load,t,.03);
  noiseFilter.frequency.setTargetAtTime(sand?1700:drive==="tracks"?460:740,t,.05);hiss.gain.setTargetAtTime(Math.min(1,rolling)*contact*(sand?.19:drive==="tracks"?.15:.07),t,.04);
  if(landing>.12&&t-lastHit>.13){lastHit=t;const src=audio.createBufferSource(),g=audio.createGain(),f=audio.createBiquadFilter();src.buffer=noiseBuffer;f.frequency.value=420+landing*480;g.gain.setValueAtTime(Math.min(.44,landing*.52),t);g.gain.exponentialRampToValueAtTime(.001,t+.10);src.connect(f).connect(g).connect(mix);src.onended=()=>{src.disconnect();f.disconnect();g.disconnect()};src.start();src.stop(t+.11)}
  landing=0;
 }
 const say=t=>document.getElementById('msg').textContent=t;
-function place(){throttle=steer=rolling=load=contact=landing=0;ignoreContacts=1;loadedUnits=lastSupport=0;wheelSpin.fill(0);const c=next?cps[next-1]:{x:0,z:0,h:0};
- const [x,z]=drill?pt(br,drill==='edge'?38:-18,drill==='edge'?8.5:0):[c.x+13*Math.cos(c.h),c.z+13*Math.sin(c.h)];
+function place(){passageIndex=0;oldPassageDistance=null;previousTail=-Infinity;throttle=steer=rolling=load=contact=landing=0;ignoreContacts=1;loadedUnits=lastSupport=0;wheelSpin.fill(0);const c=next?cps[next-1]:{x:0,z:0,h:0};
+ const [x,z]=drill?pt(br,drill==='edge'?50-frame.ax*100:-18,drill==='edge'?frame.halfTrack*100:0):[c.x-13*Math.cos(c.h),c.z-13*Math.sin(c.h)];
  const h=drill?br.h:c.h;
- body.setTranslation({x:x*M,y:(drill==='edge'?.1:0)-axleHeight+profile.radius+.001,z:z*M},true);
+ body.setTranslation({x:x*M,y:(drill==='edge'?.1:0)-frame.axleY+profile.radius+.001,z:z*M},true);
  body.setRotation({x:0,y:Math.sin(-h/2),z:0,w:Math.cos(-h/2)},true);body.setLinvel({x:0,y:0,z:0},true);body.setAngvel({x:0,y:0,z:0},true);
- saw.setRotation(tilt,true);saw.setAngvel({x:0,y:0,z:0},true)}
-function fail(why){if(drill){startDrill(drill);return}if(done)return;if(++tries>=3)return skip();pen+=20;running=true;place();say(`${why}: +20 s (attempt ${tries} of 2)`)}
-function reset(){drill=null;setView(3);time=pen=next=tries=skipped=0;running=done=false;place();say('Choose a drivetrain, then drive to start.')}
+ saw.setTranslation(sawRest,true);saw.setLinvel({x:0,y:0,z:0},true);saw.setRotation(tilt,true);saw.setAngvel({x:0,y:0,z:0},true)}
+function fail(why){if(drill){if(running)recordTrial((drill==='edge'?'Bridge hole':'Bridge climb')+' · '+why,time);startDrill(drill);return}if(done)return;if(++tries>=3)return skip();pen+=20;running=true;place();say(`${why}: +20 s (attempt ${tries} of 2)`)}
+function reset(){
+ for(const {stone,rest} of looseRocks){
+  stone.setTranslation(rest,true);stone.setRotation({x:0,y:0,z:0,w:1},true);stone.setLinvel({x:0,y:0,z:0},true);stone.setAngvel({x:0,y:0,z:0},true);
+ }
+ changedDuringTrial=false;drill=null;setView(3);time=pen=next=tries=skipped=0;running=done=false;place();say('Choose a drivetrain, then drive to start.')}
 function skip(){if(drill){startDrill(drill);return}if(done)return;pen+=40;skipped++;next++;tries=0;running=true;if(next>=7)return finish();place();say('Sector skipped: +40 s')}
 function startDrill(mode){
- drill=mode;next=2;time=pen=tries=skipped=0;running=done=false;place();setView(0);
+ changedDuringTrial=false;drill=mode;next=2;time=pen=tries=skipped=0;running=done=false;place();setView(0);
  say(mode==='edge'?'Front left over the bridge hole. Drive forward to clear it.':'Start from rest and climb onto the 10 cm bridge.');
 }
 document.querySelectorAll('[data-drill]').forEach(button=>button.onclick=()=>{
@@ -492,17 +670,17 @@ for(const input of document.querySelectorAll('[data-setting]')){
  input.onchange=()=>{
   const key=input.dataset.setting;
   if(input.value===''||!input.validity.valid){input.value=motorSetup[key];return}
-  motorSetup[key]=Number(input.value);if(key==='mass')setRobotMass();body.wakeUp();
+  if(running)changedDuringTrial=true;motorSetup[key]=Number(input.value);syncBuild();if(key==='mass')setRobotMass();body.wakeUp();
  };
 }
-function finish(){done=true;running=false;say(`Finished: ${7-skipped}/7 sectors, adjusted ${(time+pen).toFixed(2)} s. Press N for a new run.`)}
-function setView(id){view=id;document.querySelector('#cameraName').textContent=['Chase view','Driver view','Course view','Bench view'][id]}
+function finish(){recordTrial('Race · '+(7-skipped)+'/7',(time+pen));done=true;running=false;say(`Finished: ${7-skipped}/7 sectors, adjusted ${(time+pen).toFixed(2)} s. Press N for a new run.`)}
+function setView(id){view=id;cam.near=id===2?.3:.009;cam.updateProjectionMatrix();document.querySelector('#cameraName').textContent=['Chase view','Driver view','Course view','Bench view'][id]}
 function command(code){
  if(code==='KeyC')setView((view+1)%4);if(code==='KeyL')labels.visible=!labels.visible;if(code==='KeyN')reset();if(code==='KeyK')skip();
  if(code==='KeyR')fail('Restart');if(code==='KeyH'){shell.visible=!shell.visible;document.getElementById('parts').hidden=shell.visible}
  if(code==='KeyM'){muted=!muted;if(audio)mix.gain.setTargetAtTime(muted?0:.32,audio.currentTime,.015);document.querySelector('#sound').textContent=muted?'Sound off':'Sound on'}
 }
-addEventListener('keydown',e=>{if(e.target instanceof HTMLInputElement)return;if(e.code.startsWith('Arrow'))e.preventDefault();keys[e.code]=true;if(!e.repeat){enableAudio();command(e.code)}});
+addEventListener('keydown',e=>{if(garage.open||e.target instanceof HTMLInputElement)return;if(e.code.startsWith('Arrow'))e.preventDefault();keys[e.code]=true;if(!e.repeat){enableAudio();command(e.code)}});
 addEventListener('keyup',e=>keys[e.code]=false);
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(audio)audio.suspend().catch(()=>{})});
 document.querySelectorAll('[data-c]').forEach(el=>el.onclick=()=>{enableAudio();command(el.dataset.c)});
@@ -528,18 +706,81 @@ function step(dt){
  if(running)time+=dt;
  const c=cps[next];
  if(drill&&!done){
-  const [x,z]=pt(br,drill==='edge'?67:34,drill==='edge'?8.5:0);
-  if(Math.hypot(p.x/M-x,p.z/M-z)<8&&p.y>.13){done=true;running=false;say('Practice complete. Select the drill to repeat, or N for a race.')}
+  const [x,z]=pt(br,drill==='edge'?67:34,drill==='edge'?frame.halfTrack*100:0);
+  if(Math.hypot(p.x/M-x,p.z/M-z)<8&&p.y>.13){recordTrial(drill==='edge'?'Bridge hole':'Bridge climb',time);done=true;running=false;say('Practice complete. Select the drill to repeat, or N for a race.')}
  }
- if(!drill&&!done&&c&&Math.hypot(p.x/M-c.x,p.z/M-c.z)<26&&p.y<.3){next++;tries=0;if(next==7)finish();else say('Checkpoint '+next+' cleared')}
+ if(!drill&&!done&&c){
+  observePassage(next,body.translation());
+  const gate=gatePosition(body.translation(),new T.Quaternion().copy(body.rotation()),c);
+  const crossed=Number.isFinite(previousTail)&&previousTail<0&&gate.tail>=0&&Math.abs(gate.across)<=23;
+  previousTail=gate.tail;
+  if(crossed&&passageIndex<passages[next].length)say('An obstacle was missed. Recover with R or skip with K.');
+  if(crossed&&passageIndex===passages[next].length){next++;tries=0;previousTail=-Infinity;passageIndex=0;oldPassageDistance=null;if(next===7)finish();else say('Checkpoint '+next+' cleared')}
+ }
  if(p.y<-.25){if(done)place();else fail('Fell off the track')}
  if(new T.Vector3(0,1,0).applyQuaternion(q).y<.2)say('Robot flipped. Press R to restart.');
 }
+const garage=document.querySelector('#garage'),frameChoice=document.querySelector('#frameChoice'),familyChoice=document.querySelector('#familyChoice'),variantChoice=document.querySelector('#variantChoice');
+const trialKey='spider-race.trials.v1';
+let trials=[];
+try{const saved=JSON.parse(localStorage.getItem(trialKey));if(Array.isArray(saved))trials=saved.filter(t=>typeof t==='string').slice(0,12)}catch{}
+
+function recordTrial(label,seconds){
+ trials.unshift(label+' · '+seconds.toFixed(2)+' s · '+frame.name+' · '+motorFamilies[motor.family].name+' #'+motor.id+' · '+motorSetup.rpm+' RPM / '+motorSetup.torque.toFixed(4)+' N·m · '+motorSetup.mass.toFixed(2)+' kg · '+drive+(changedDuringTrial?' · setup changed during run':''));
+ trials.length=Math.min(trials.length,12);
+ try{localStorage.setItem(trialKey,JSON.stringify(trials))}catch{}
+}
+function options(select,items){
+ select.replaceChildren(...items.map(([value,label])=>new Option(label,value)));
+}
+options(frameChoice,Object.entries(frames).map(([key,f])=>[key,f.name]));
+options(familyChoice,[['N20','N20 micro metal'],['25D','25D round gearmotor']]);
+function updateVariants(){
+ const list=variants.filter(m=>motorFamilies[m.family].size===familyChoice.value).sort((a,b)=>a.rpm-b.rpm);
+ options(variantChoice,list.map(m=>[m.id,m.rpm+' RPM · '+(m.family==='n600'?'Robotix #2839':m.family.toUpperCase()+' '+m.ratio+':1')]));
+ if(motorFamilies[motor.family].size===familyChoice.value)variantChoice.value=motor.id;
+}
+function describeSelection(){
+ const f=frames[frameChoice.value],m=variants.find(v=>v.id===variantChoice.value),family=motorFamilies[m.family];
+ const thrust=4*m.torque*profile.efficiency/(drive==='tracks'?pitchCircle:tireRadius);
+ const gravity=buildMass(f,m)*9.81*Math.sin(Math.atan(.5));
+ const margin=thrust/gravity;
+ document.querySelector('#benchSpecs').textContent=[
+  'Wheelbase '+Math.round(f.ax*2000)+' mm · wheel centres '+Math.round(f.halfTrack*2000)+' mm apart · estimated '+buildMass(f,m).toFixed(2)+' kg.',
+  'Per motor at 6 V: '+m.rpm+' RPM unloaded · '+m.torque.toFixed(4)+' N·m stall · '+family.idle+' A unloaded / '+family.amps+' A stall.',
+  'Bridge start: '+margin.toFixed(2)+'× the uphill gravity force at zero speed, before grip limits and rolling losses.'
+ ].join(' ');
+ const source=document.querySelector('#benchSource');source.href=m.source;source.textContent=(m.family==='n600'?'Canada Robotix':'Pololu')+' #'+m.id+' · specifications ↗';
+}
+function syncBuild(){
+ document.querySelector('#buildName').textContent=frame.name+' · '+motorFamilies[motor.family].name+' · '+motorSetup.rpm+' RPM';
+ for(const input of document.querySelectorAll('[data-setting]'))input.value=motorSetup[input.dataset.setting];
+}
+document.querySelector('#garageButton').onclick=()=>{
+ frameChoice.value=Object.keys(frames).find(k=>frames[k]===frame);familyChoice.value=motorFamilies[motor.family].size;updateVariants();describeSelection();
+ const list=document.querySelector('#trialRows');list.replaceChildren();
+ for(const result of (trials.length?trials:['Complete a bridge drill or race to record a time.'])){const row=document.createElement('li');row.textContent=result;list.append(row)}
+ for(const key in keys)keys[key]=false;
+ if(audio)audio.suspend().catch(()=>{});
+ garage.showModal();
+};
+document.querySelector('#closeGarage').onclick=()=>garage.close();
+frameChoice.onchange=variantChoice.onchange=describeSelection;
+familyChoice.onchange=()=>{updateVariants();describeSelection()};
+document.querySelector('#applyBuild').onclick=()=>{
+ const repeat=drill;
+ frame=frames[frameChoice.value];motor=variants.find(v=>v.id===variantChoice.value);
+ Object.assign(motorSetup,{mass:Math.round(buildMass(frame,motor)*1000)/1000,rpm:motor.rpm,torque:motor.torque});
+ installRobot();document.querySelector('#parts').hidden=true;syncBuild();garage.close();
+ reset();if(repeat)startDrill(repeat);
+};
+syncBuild();
 reset();
 let last=performance.now(),acc=0;const want=new T.Vector3(),look=new T.Vector3();
 (function frame(now=last){requestAnimationFrame(frame);
- const elapsed=Math.min(.10,(now-last)/1000);acc+=elapsed;last=now;while(acc>=1/240){step(1/240);acc-=1/240}
+ const elapsed=Math.min(.10,(now-last)/1000);acc+=garage.open?0:elapsed;last=now;while(acc>=1/240){step(1/240);acc-=1/240}
  bot.position.copy(body.translation());bot.quaternion.copy(body.rotation());
+ for(const {stone,visual} of looseRocks){visual.position.copy(stone.translation());visual.quaternion.copy(stone.rotation())}
  sawMesh.position.copy(saw.translation());sawMesh.quaternion.copy(saw.rotation());
  sounds();
  wheels.forEach((wheel,i)=>wheel.rotation.z=wheelSpin[i]);
@@ -553,7 +794,10 @@ let last=performance.now(),acc=0;const want=new T.Vector3(),look=new T.Vector3()
   look.set(1,-.11,0).applyQuaternion(bot.quaternion).add(cam.position);
   cam.up.applyQuaternion(bot.quaternion);
  }
- else if(view===2){cam.position.set(1.7,5.6*zoom,3.11);look.set(1.7,0,3)}
+ else if(view===2){
+  const distance=Math.max(3.55,3.05/cam.aspect)/Math.tan(cam.fov*Math.PI/360);
+  cam.up.set(0,0,-1);look.set(1.45,0,2.85);cam.position.copy(look);cam.position.y=distance*zoom;
+ }
  else{
   // Three-quarter inspection angle, scaled for portrait and landscape viewports.
   const fit=Math.max(1,1/cam.aspect)*zoom;
