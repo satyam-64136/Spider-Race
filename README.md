@@ -2,6 +2,10 @@
 
 A 3D RC obstacle simulator that runs in the browser. Drive a small workshop RC robot through a seven-sector course with rigid-body physics, tune the build on a workbench, and race the clock. The whole game is a single HTML file, and it can also be driven with an ESP32 joystick controller over USB.
 
+## [Open the game: github.com/satyam-64136/Spider-Race](https://github.com/satyam-64136/Spider-Race)
+
+Made specially to practice for the Spider Race track at VISION - Beyond Tomorrow (Avantika University - MIT India, Ujjain, 7 January 2027). The seven sectors, the time penalties and the 3-minute qualifying and 4-minute final time caps follow the event's rules.
+
 ## Features
 
 - Seven-sector obstacle course with a timed run that starts as soon as you move
