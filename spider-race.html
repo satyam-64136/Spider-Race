@@ -27,13 +27,26 @@ details{margin-top:16px}summary{font-size:13px;color:var(--muted);padding:5px 0}
 @media(max-width:720px){details[open] #commands{width:min(230px,90vw)}}
 #garageButton,#applyBuild{background:var(--brass);color:#25251f;border-color:transparent;font-weight:600}
 dialog{background:#202520;color:var(--ink);border:1px solid #687065;border-radius:9px;max-height:88vh;width:min(540px,94vw);padding:20px;box-shadow:0 12px 70px #0008}dialog::backdrop{background:#101612aa}dialog h2{font-size:19px;letter-spacing:0;text-transform:none;color:var(--ink);margin:0}dialog .topline{display:flex;justify-content:space-between;align-items:center}.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:17px 0}.choices label:first-child{grid-column:1/-1}.choices label{font-size:12px;color:#c2c9bb}.choices select{color:var(--ink);background:#30362f;border:1px solid #6c7367;border-radius:3px;font:inherit;width:100%;margin-top:4px;padding:8px}#benchSpecs{font-variant-numeric:tabular-nums;line-height:1.6;margin:8px 0}#benchSource{color:var(--brass)}#trialRows{max-height:130px;overflow:auto;padding-left:1.25rem;font-size:12px;color:#d2d5ce}#trialRows li{margin:4px 0}
+#menuToggle{margin-right:10px;padding:4px 9px;font-size:17px;line-height:1.2}
+#setupMenu[hidden]{display:none}
+#setupMenu[hidden] ~ #viewport{left:0}
+@media(max-width:720px){#setupMenu[hidden] ~ #viewport{top:42px}}
+@media(max-width:420px){header b{display:none}}
 </style></head><body>
-<header><div><b>Spider Race</b><small>RC obstacle simulator</small></div><div><button id="garageButton">Configure build</button> <button data-c="KeyM" id="sound">Sound on</button></div></header>
-<aside aria-label="Vehicle setup">
+<header><div><button id="menuToggle" aria-controls="setupMenu" aria-expanded="true" title="Hide menu" aria-label="Hide menu">☰</button><b>Spider Race</b><small>RC obstacle simulator</small></div><div><button id="garageButton">Configure build</button> <button data-c="KeyM" id="sound">Sound on</button></div></header>
+<aside id="setupMenu" aria-label="Vehicle setup">
 <div class="block identity"><div class="kicker">Vehicle setup</div><h1>Workshop RC</h1><p id="buildName" class="spec">Birch twin-deck · N20 MP 220 RPM</p></div>
 <div class="block"><h2>Drivetrain</h2><div class="selector" role="group" aria-label="Drivetrain"><button data-drive="wheels" aria-pressed="true">Wheels</button><button data-drive="tracks" aria-pressed="false">Tracks</button></div><p id="driveSpec" class="spec">85 mm tires · four-wheel drive</p></div>
 <div class="block"><h2>Inspection</h2><div class="toolrow"><button data-c="KeyC"><span id="cameraName">Bench view</span><span class="key">C</span></button><button data-c="KeyH"><span>Deck</span><span class="key">H</span></button></div></div>
 <details><summary>Controls &amp; practice</summary><div id="commands">
+ <fieldset><legend>ESP32 controller</legend>
+ <button id="usbConnect">Connect ESP32</button>
+ <small id="usbState" role="status">Center both sticks before connecting.</small>
+ <div id="usbOptions" hidden>
+ <small>Left ↑↓ drives, right ←→ steers. Hold Boost for full power. Left click recovers (R, +20 s). Mode changes view, right click toggles deck, spare toggles labels.</small>
+ <label><input style="display:inline;width:auto" type="checkbox" id="flipDrive"> Reverse throttle</label>
+ <label><input style="display:inline;width:auto" type="checkbox" id="flipTurn"> Reverse steering</label>
+ </div></fieldset>
  <fieldset><legend>Practice starts</legend><button data-drill="edge">Bridge hole recovery</button><button data-drill="climb">Bridge climb from rest</button></fieldset>
  <fieldset><legend>Measured overrides</legend>
  <label>Total mass (kg)<input data-setting="mass" type="number" min=".1" max="10" step="any" value="1.2"></label>
@@ -695,7 +708,16 @@ document.querySelectorAll('[data-key]').forEach(el=>{
  el.onlostpointercapture=el.onpointercancel=el.onpointerup=()=>keys[el.dataset.key]=false;
 });
 viewport.addEventListener('wheel',e=>zoom=Math.min(3,Math.max(.4,zoom*(e.deltaY>0?1.1:.9))));
-addEventListener('resize',()=>{cam.aspect=viewport.clientWidth/viewport.clientHeight;cam.updateProjectionMatrix();R.setSize(viewport.clientWidth,viewport.clientHeight)});
+const menuToggle=document.querySelector('#menuToggle'),setupMenu=document.querySelector('#setupMenu');
+menuToggle.onclick=()=>{
+ setupMenu.hidden=!setupMenu.hidden;
+ menuToggle.setAttribute('aria-expanded',String(!setupMenu.hidden));
+ menuToggle.title=setupMenu.hidden?'Show menu':'Hide menu';
+ menuToggle.setAttribute('aria-label',menuToggle.title);
+ resizeView();
+};
+addEventListener('resize',resizeView);
+function resizeView(){cam.aspect=viewport.clientWidth/viewport.clientHeight;cam.updateProjectionMatrix();R.setSize(viewport.clientWidth,viewport.clientHeight)}
 
 // +5 s wall touch (once per wall per attempt), +5 s over tape, +10 s fully outside
 const centre=[];for(const{s}of lanes)for(let d=0;d<=s.len;d+=2)centre.push(pt(s,d,0));
@@ -708,9 +730,135 @@ function judge(p){
  if(level>edge){pen+=level===2?10:5;say(level===2?'Outside the lane: +10 s':'Over the boundary tape: +5 s')}
  edge=level;
 }
+// ESP32 USB input, independent of keyboard and touch.
+const pad={go:0,turn:0};
+{
+ const button=document.querySelector('#usbConnect'),status=document.querySelector('#usbState');
+ const options=document.querySelector('#usbOptions'),flipDrive=document.querySelector('#flipDrive'),flipTurn=document.querySelector('#flipTurn');
+ let reader,previous=null,center=null,timeout,samples=[];
+ function stopPad(){
+  previous=null;pad.go=pad.turn=0;
+ }
+ function display(s){if(status.textContent!==s)status.textContent=s}
+ function axis(v,c){
+  const d=v-c;
+  return Math.sign(d)*Math.max(0,Math.abs(d)-220)/((d>0?4095-c:c)-220);
+ }
+ // Progressive response: gentle near the middle, full strength at the end of the stick.
+ const curve=v=>Math.sign(v)*(.4*Math.abs(v)+.6*v*v);
+ function receive(line){
+  if(!/^J(,\d{1,4}){4}(,[01]){6}$/.test(line))return;
+  const values=line.slice(2).split(',').map(Number);
+  if(values.some(v=>v>4095))return;
+  if(!verified){
+   verified=true;clearTimeout(probe);
+   preferred=usbId(activePort);
+   try{localStorage.setItem(deviceKey,preferred)}catch{}
+  }
+  clearTimeout(timeout);
+  timeout=setTimeout(()=>{stopPad();display('Waiting for controller data…')},350);
+  const [y,,x,,mode,boost,,recover,deck,labelsButton]=values;
+  if(!center){
+   if([x,y].some(v=>v<950||v>3100)){samples=[];display('Center both sticks.');return}
+   samples.push([x,y]);
+   if(samples.length<25){display('Hold both sticks still…');return}
+   center={x:samples.reduce((s,q)=>s+q[0],0)/samples.length,y:samples.reduce((s,q)=>s+q[1],0)/samples.length};samples=[];
+  }
+  if(!document.hasFocus()||garage.open||document.activeElement instanceof HTMLInputElement){
+   stopPad();display('Paused. Click the game to resume.');return;
+  }
+  const go=curve(axis(y,center.y))*(flipDrive.checked?1:-1);
+  const turn=curve(axis(x,center.x))*(flipTurn.checked?1:-1);
+  if(previous){
+   if(mode&&!previous.mode)command('KeyC');
+   if(recover&&!previous.recover)command('KeyR');
+   if(deck&&!previous.deck)command('KeyH');
+   if(labelsButton&&!previous.labelsButton)command('KeyL');
+  }
+  previous={mode,recover,deck,labelsButton};
+  const power=boost?1:0.75;
+  pad.go=go*power;pad.turn=turn*power;
+  display('Connected · Drive enabled');
+ }
+ addEventListener('blur',stopPad);
+ flipDrive.onchange=flipTurn.onchange=e=>{stopPad();e.target.blur()};
+ const deviceKey='spider-race.esp32.usb';
+ let activePort,preferred='',busy=false,manualOff=false,recheck=false,probe,verified=false;
+ try{preferred=localStorage.getItem(deviceKey)||''}catch{}
+ function usbId(port){
+  const info=port.getInfo();
+  return info.usbVendorId==null?'':info.usbVendorId+'-'+info.usbProductId;
+ }
+ async function autoConnect(){
+  if(manualOff||busy)return;
+  try{
+   const ports=await navigator.serial.getPorts();
+   if(manualOff||busy)return;
+   const matches=preferred?ports.filter(p=>usbId(p)===preferred):ports;
+   if(matches.length===1)connect(matches[0]);
+   else if(ports.length)display('Select your controller with Connect ESP32.');
+  }catch{display('Use Connect ESP32 to choose a controller.')}
+ }
+ if(navigator.serial){
+  navigator.serial.addEventListener('connect',()=>{
+   if(busy)recheck=true;else autoConnect();
+  });
+  autoConnect();
+ }
+ button.onclick=async()=>{
+  if(reader){
+   manualOff=true;button.disabled=true;stopPad();
+   await reader.cancel().catch(()=>{});return;
+  }
+  if(!navigator.serial){display('Open in desktop Chrome or Edge for USB access.');return}
+  manualOff=false;
+  return connect(null);
+ };
+ async function connect(port){
+  if(busy)return;
+  busy=true;verified=false;
+  const automatic=!!port;
+  let message='Disconnected',opened=false;
+  button.disabled=true;
+  try{
+   if(!port)port=await navigator.serial.requestPort();
+   await port.open({baudRate:115200});
+   opened=true;activePort=port;reader=port.readable.getReader();
+   center=null;samples=[];options.hidden=false;button.textContent='Disconnect ESP32';button.disabled=false;
+   display('Waiting for controller data…');
+   if(automatic)probe=setTimeout(()=>{
+    if(reader&&!verified){
+     message='No joystick data. Choose a controller with Connect ESP32.';
+     reader.cancel().catch(()=>{});
+    }
+   },5000);
+   if(!automatic||navigator.userActivation?.hasBeenActive)enableAudio();
+   const decoder=new TextDecoder();
+   let pending='';
+   for(;;){
+    const {value,done}=await reader.read();
+    if(done)break;
+    const lines=(pending+decoder.decode(value,{stream:true})).split('\n');
+    pending=lines.pop();if(pending.length>64)pending='';
+    for(const line of lines)receive(line.trim());
+   }
+  }catch(err){
+   message=err.name==='NotFoundError'?'Connection canceled.':'USB error. Close Serial Monitor and reconnect.';
+  }finally{
+   clearTimeout(probe);clearTimeout(timeout);stopPad();button.disabled=true;
+   if(manualOff)message='Disconnected';
+   if(reader){reader.releaseLock();reader=null}
+   if(opened)await port.close().catch(()=>{});
+   button.textContent='Connect ESP32';button.disabled=false;options.hidden=true;display(message);
+   activePort=null;busy=false;
+   if(recheck){recheck=false;autoConnect()}
+  }
+ }
+}
+// End ESP32 USB input.
 function step(dt){
  const p=body.translation(),q=new T.Quaternion().copy(body.rotation());
- const go=done?0:(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),turn=done?0:(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
+ const go=done?0:((keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)||pad.go),turn=done?0:((keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0)||pad.turn);
  if(go||turn){if(view===3)setView(0);if(!running&&!done)say("Run started");running=running||!done}
  // Independent motors reduce steering authority as the tires unload.
  const smooth=(n,target,rate)=>n+(target-n)*(1-Math.exp(-dt*rate));
@@ -784,6 +932,12 @@ document.querySelector('#garageButton').onclick=()=>{
  if(audio)audio.suspend().catch(()=>{});
  garage.showModal();
 };
+garage.addEventListener('close',()=>{
+ if(document.hasFocus()&&!garage.open)enableAudio();
+});
+addEventListener('focus',()=>{
+ if(audio&&!garage.open)enableAudio();
+});
 document.querySelector('#closeGarage').onclick=()=>garage.close();
 frameChoice.onchange=variantChoice.onchange=voltChoice.onchange=wheelChoice.onchange=layoutChoice.onchange=describeSelection;
 familyChoice.onchange=()=>{updateVariants();describeSelection()};
