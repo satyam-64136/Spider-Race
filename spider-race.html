@@ -36,9 +36,9 @@ dialog{background:#202520;color:var(--ink);border:1px solid #687065;border-radiu
 .eventNote{font-size:12px;line-height:1.5;color:#d4d8c9;margin:10px 0 0}.eventNote a{color:var(--brass)}
 @media(max-width:1180px){#eventLink .url{display:none}}@media(max-width:720px){#eventLink{padding:6px 10px;font-size:12px}}@media(max-width:560px){#eventLink .long{display:none}}
 </style></head><body>
-<header><div><button id="menuToggle" aria-controls="setupMenu" aria-expanded="true" title="Hide menu" aria-label="Hide menu">☰</button><b>Spider Race</b><small>RC obstacle simulator</small></div><a id="eventLink" href="https://github.com/satyam-64136/Spider-Race" target="_blank" rel="noopener noreferrer">Live on GitHub<span class="long">: Spider-Race</span><span class="url"> github.com/satyam-64136/Spider-Race</span></a><div><button id="garageButton">Configure build</button> <button data-c="KeyM" id="sound">Sound on</button></div></header>
+<header><div><button id="menuToggle" aria-controls="setupMenu" aria-expanded="true" title="Hide menu" aria-label="Hide menu">☰</button><b>Spider Race</b><small>RC obstacle simulator</small></div><a id="eventLink" href="https://satyam-64136.github.io/Spider-Race/" target="_blank" rel="noopener noreferrer">Play live<span class="long">: Spider Race</span><span class="url"> satyam-64136.github.io/Spider-Race</span></a><div><button id="garageButton">Configure build</button> <button data-c="KeyM" id="sound">Sound on</button></div></header>
 <aside id="setupMenu" aria-label="Vehicle setup">
-<div class="block identity"><div class="kicker">Vehicle setup</div><h1>Workshop RC</h1><p id="buildName" class="spec">Birch twin-deck · N20 MP 220 RPM</p><p class="eventNote">Made specially to practice for the Spider Race track at VISION - Beyond Tomorrow, Avantika University, Ujjain, 7 January 2027.<br><a href="https://github.com/satyam-64136/Spider-Race" target="_blank" rel="noopener noreferrer">github.com/satyam-64136/Spider-Race</a></p></div>
+<div class="block identity"><div class="kicker">Vehicle setup</div><h1>Workshop RC</h1><p id="buildName" class="spec">Birch twin-deck · N20 MP 220 RPM</p><p class="eventNote">Made specially to practice for the Spider Race track at VISION - Beyond Tomorrow, Avantika University, Ujjain, 7 January 2027.<br><a href="https://satyam-64136.github.io/Spider-Race/" target="_blank" rel="noopener noreferrer">Play live: satyam-64136.github.io/Spider-Race</a><br>Source code: <a href="https://github.com/satyam-64136/Spider-Race" target="_blank" rel="noopener noreferrer">github.com/satyam-64136/Spider-Race</a></p></div>
 <div class="block"><h2>Drivetrain</h2><div class="selector" role="group" aria-label="Drivetrain"><button data-drive="wheels" aria-pressed="true">Wheels</button><button data-drive="tracks" aria-pressed="false">Tracks</button></div><p id="driveSpec" class="spec">85 mm tires · four-wheel drive</p></div>
 <div class="block"><h2>Inspection</h2><div class="toolrow"><button data-c="KeyC"><span id="cameraName">Bench view</span><span class="key">C</span></button><button data-c="KeyH"><span>Deck</span><span class="key">H</span></button></div></div>
 <details><summary>Controls &amp; practice</summary><div id="commands">
@@ -178,7 +178,8 @@ function web(s,d){const[x,z]=pt(s,d,0),v=[],P=(r,k)=>[x*M+Math.cos(k*Math.PI/4)*
 // S1 bump run: 486
 const a=seg(360,0),u=arc(40);lane(a);lane(u);web(a,44);web(a,94);web(a,300);
 // Build the visible bump and its collider from the same measured profile.
-const bump=(s,d)=>{prof(s,[[d-2.5,0],[d-1,3.5],[d+1,3.5],[d+2.5,0]],0,46,RED)};
+// Smooth rounded speed breaker: raised-cosine hill, 5 cm wide and 3.5 cm high, no hard corners.
+const bump=(s,d)=>{const n=16,pts=[];for(let i=0;i<=n;i++){const x=-2.5+5*i/n;pts.push([d+x,3.5*(1+Math.cos(Math.PI*x/2.5))/2])}prof(s,pts,0,46,RED)};
 [122,155,189,222].forEach(d=>bump(a,d));[1,2,3].forEach(k=>bump(u,k*Math.PI*40/6));
 tag(a,180,'4 bumps  H3.5 x 5');tag(u,63,'U-turn R40, 3 bumps');
 // S2 spider's lair: 580
@@ -800,6 +801,7 @@ const pad={go:0,turn:0};
    const matches=preferred?ports.filter(p=>usbId(p)===preferred):ports;
    if(matches.length===1)connect(matches[0]);
    else if(ports.length)display('Select your controller with Connect ESP32.');
+   else display('First time on this site: click Connect ESP32 once and choose your board. After that it connects by itself.');
   }catch{display('Use Connect ESP32 to choose a controller.')}
  }
  if(navigator.serial){
