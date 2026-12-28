@@ -1,10 +1,12 @@
 # Spider Race
 
-A 3D RC obstacle simulator that runs in the browser. Drive a small workshop RC robot through a seven-sector course with rigid-body physics, tune the build on a workbench, and race the clock. The whole game is a single HTML file, and it can also be driven with an ESP32 joystick controller over USB.
-
-## [Open the game: github.com/satyam-64136/Spider-Race](https://github.com/satyam-64136/Spider-Race)
+## [Play it live: satyam-64136.github.io/Spider-Race](https://satyam-64136.github.io/Spider-Race/)
 
 Made specially to practice for the Spider Race track at VISION - Beyond Tomorrow (Avantika University - MIT India, Ujjain, 7 January 2027). The seven sectors, the time penalties and the 3-minute qualifying and 4-minute final time caps follow the event's rules.
+
+Source code: [github.com/satyam-64136/Spider-Race](https://github.com/satyam-64136/Spider-Race)
+
+A 3D RC obstacle simulator that runs in the browser. Drive a small workshop RC robot through a seven-sector course with rigid-body physics, tune the build on a workbench, and race the clock. The whole game is a single HTML file, and it can also be driven with an ESP32 joystick controller over USB.
 
 ## Features
 
@@ -20,6 +22,8 @@ Made specially to practice for the Spider Race track at VISION - Beyond Tomorrow
 - On-screen touch buttons on touch devices
 
 ## Run it
+
+The quickest way is the live link at the top. To run it yourself:
 
 1. Download `spider-race.html`.
 2. Open it in a modern browser with WebGL.
