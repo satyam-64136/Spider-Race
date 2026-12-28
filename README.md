@@ -1,48 +1,99 @@
-[**Play Spider Race in your browser**](https://satyam-64136.github.io/Spider-Race/spider-race.html)
-
 # Spider Race
 
-A 3D practice simulator for a homemade, manually driven RC robot. Drive a 46 cm-wide, 28.12 m obstacle course through seven sectors, or repeat a bridge drill to compare robot designs.
+A 3D RC obstacle simulator that runs in the browser. Drive a small workshop RC robot through a seven-sector course with rigid-body physics, tune the build on a workbench, and race the clock. The whole game is a single HTML file, and it can also be driven with an ESP32 joystick controller over USB.
 
-## Getting started
+## Features
 
-1. Open the play link above and select **Configure build**. Choose a chassis, motor family, and output speed. **Fit build & restart** applies your selection.
-2. Select **Wheels** or **Tracks**. Drive forward to start the clock.
-3. Follow the course through the checkpoints in order. The whole robot must cross each checkpoint line in the direction of travel.
+- Seven-sector obstacle course with a timed run that starts as soon as you move
+- Rigid-body physics for the robot, loose rocks, a bridge and a sand section
+- Drivetrain choice: wheels or tracks, with 4WD or 2WD rear
+- Build workbench: chassis, motor family, gear ratio, supply voltage (6, 7.4, 11.1 or 12 V) and wheel type (65 mm smooth, 85 mm lugged, 100 mm soft off-road)
+- Measured overrides for total mass, no-load rpm and stall torque per motor
+- Rounds: practice with no limit, qualifying (3 min) and final (4 min). Reaching the time cap ends the run as a DNF
+- Practice drills: bridge hole recovery and bridge climb from rest
+- Penalties: +5 s for a wall touch (once per wall per attempt), +5 s over the boundary tape, +10 s fully outside the lane
+- Several camera views, a deck-lift view of the electronics, course labels and sound
+- On-screen touch buttons on touch devices
 
-## Controls
+## Run it
 
-| Action | Input |
-| --- | --- |
-| Drive forward or reverse | W / S or ↑ / ↓ |
-| Steer left or right | A / D or ← / → |
-| Use precision speed | Hold Shift |
-| Cycle through cameras | C |
-| Zoom | Mouse wheel |
-| Lift or replace the deck | H |
-| Toggle course labels or sound | L for labels, M for sound |
-| Recover at the last checkpoint | R (+20 s in a race) |
-| Skip the current sector | K (+40 s in a race) |
-| Start a new run | N |
+1. Download `spider-race.html`.
+2. Open it in a modern browser with WebGL.
 
-Touch devices have on-screen driving controls.
+The page loads Three.js and Rapier from a CDN, so an internet connection is needed. If your browser blocks features on local files, serve the folder instead:
 
-## Comparing builds
-
-Choose a chassis, motor family (N20, 25D, 37D), gear ratio, supply voltage (6 to 12 V), wheel type, driven wheels and round time limit. Motor figures scale linearly with voltage. The workbench shows estimated size, mass, top speed and whether the build passes inspection limits.
-
-Races apply penalties for wall touches, crossing the boundary tape and leaving the lane.
-
-Under **Controls & practice**, choose **Bridge climb from rest** to compare motors or **Bridge hole recovery** to compare chassis and drivetrains. Change one variable between attempts, then open **Configure build → Recent trials** to compare times and setups.
-
-Chassis masses and surface grip are estimates. Use **Measured overrides** to enter your assembled robot’s mass and motor data. Practice results are most useful when checked against a physical run.
-
-## Running locally
-
-From the repository folder, run:
-
-```powershell
-python -m http.server 8000
+```
+python -m http.server
 ```
 
-Open [localhost:8000](http://localhost:8000/). The simulator uses Three.js for rendering and Rapier for physics. Both load from public CDNs, so local play requires an internet connection and a WebGL-capable browser.
+Then open `http://localhost:8000/spider-race.html`.
+
+## Keyboard controls
+
+| Key | Action |
+|---|---|
+| W / Up arrow | Drive forward |
+| S / Down arrow | Reverse |
+| A / Left arrow | Steer left |
+| D / Right arrow | Steer right |
+| Shift | Precision mode (about one third of full drive) |
+| Mouse wheel | Zoom |
+| C | Change camera view |
+| H | Lift the deck to show the electronics |
+| L | Show or hide course labels |
+| R | Recover to the last checkpoint (+20 s) |
+| K | Skip the current sector (+40 s) |
+| N | Start a new run |
+| M | Sound on or off |
+
+## ESP32 joystick controller (optional)
+
+The game can read two analog joysticks from an ESP32 over USB, using the Web Serial API. This works in desktop Chrome or Edge.
+
+1. Upload a sketch that sends the data format below at 115200 baud.
+2. Leave both sticks centered, then press **Connect ESP32** in the setup panel and pick the port.
+3. Keep the sticks still for about half a second while the game measures the center.
+
+Stick response is proportional and progressive: a small push gives gentle, fine control, and a full push gives the fastest drive or sharpest turn.
+
+| Control | Action |
+|---|---|
+| Left stick up / down | Drive |
+| Right stick left / right | Steer |
+| Boost button (hold) | Full power (without it the sticks are limited to 75 percent) |
+| Mode button | Change camera view |
+| Left stick click | Recover (+20 s) |
+| Right stick click | Toggle the deck view |
+| Spare button | Toggle course labels |
+
+If a stick works the wrong way round, tick **Reverse throttle** or **Reverse steering** under the connect button.
+
+Press **Disconnect ESP32** before uploading new code from the Arduino IDE, because only one program can use the serial port at a time. The game ignores the controller while the page is not focused or the workbench is open.
+
+### Data format
+
+The game expects one line per reading, about 50 per second:
+
+```
+J,a,b,c,d,m,o,r,l,t,s
+```
+
+| Field | Meaning |
+|---|---|
+| `a` | Left stick up / down, 0 to 4095 |
+| `b` | Left stick left / right, 0 to 4095 (not used by the game) |
+| `c` | Right stick left / right, 0 to 4095 |
+| `d` | Right stick up / down, 0 to 4095 (not used by the game) |
+| `m` | Mode button, 0 or 1 |
+| `o` | Boost button, 0 or 1 |
+| `r` | Arm switch, 0 or 1 (not used by the game) |
+| `l` | Left stick click, 0 or 1 |
+| `t` | Right stick click, 0 or 1 |
+| `s` | Spare button, 0 or 1 |
+
+## Built with
+
+- [Three.js](https://threejs.org/) r128 for 3D rendering
+- [Rapier](https://rapier.rs/) 0.14 (`@dimforge/rapier3d-compat`) for physics
+- Plain HTML, CSS and JavaScript, with no build step
+- Web Serial API for the optional controller
